@@ -1,0 +1,30 @@
+# Сайтыг GitHub Pages дээр байршуулна: код өөрчлөгдөх бүрд, мөн гадаад дата шинэчлэгдсэний дараа
+name: Site
+on:
+  push:
+    branches: [main]
+  workflow_run:                 # дата шинэчилдэг ажил дууссаны дараа дахин байршуулна
+    workflows: [World data]
+    types: [completed]
+  workflow_dispatch:            # гараар ажиллуулах товч
+permissions:
+  contents: read                # репог уншина
+  pages: write                  # сайтыг байршуулна
+  id-token: write               # GitHub Pages-д өөрийгөө баталгаажуулна
+concurrency:
+  group: pages                  # зэрэг хоёр байршуулалт явуулахгүй
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.go.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: main }     # хамгийн сүүлийн хувилбар
+      - run: rm -rf .git .github tools   # сайтад хэрэггүй файлуудыг хасна
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: . }
+      - id: go
+        uses: actions/deploy-pages@v4
