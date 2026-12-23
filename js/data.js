@@ -25,10 +25,12 @@ const Data = (() => {
     return m.result;
   }
 
+  // Хуудасны хувилбарын дугаар (?v=...): шинэ хувилбар гарахад хөтөч хуучин дата хэрэглэхээс сэргийлнэ
+  const VER = (document.currentScript?.src.match(/\?v=.*/) || [''])[0];
   // Скрипт файлыг нэмж ачаална (fetch-ээс ялгаатай нь файлыг шууд нээхэд ч ажиллана)
   const loadScript = src => new Promise((ok, no) => {
     const el = document.createElement('script');
-    el.src = src; el.onload = ok; el.onerror = () => no(new Error('Файл ачаалагдсангүй: ' + src));
+    el.src = src + VER; el.onload = ok; el.onerror = () => no(new Error('Файл ачаалагдсангүй: ' + src));
     document.head.append(el);
   });
 

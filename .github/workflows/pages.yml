@@ -23,6 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { ref: main }     # хамгийн сүүлийн хувилбар
+      # Файл бүрт хувилбарын дугаар залгана: хөтөч хуучин, шинэ кодыг хольж харуулахаас сэргийлнэ
+      - run: sed -i -E "s#(src|href)=\"((js|css|data|vendor)/[^\"]+)\"#\1=\"\2?v=${GITHUB_SHA::8}\"#g" index.html
       - run: rm -rf .git .github tools   # сайтад хэрэггүй файлуудыг хасна
       - uses: actions/upload-pages-artifact@v3
         with: { path: . }

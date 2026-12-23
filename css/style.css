@@ -112,7 +112,13 @@ dialog::backdrop{background:rgb(10 20 45/.5)}
 .item small{color:var(--mute)}
 .pad{padding:8px 14px}
 #indList{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));padding:0 10px 12px}
-#indList button{text-align:left;white-space:normal}#indList h3{grid-column:1/-1;padding:10px 10px 4px;color:var(--mute);font-size:13px}
+#indList button{text-align:left;white-space:normal}#indList button[aria-pressed=true]{background:var(--blue);color:var(--on);font-weight:600}#indList button[aria-pressed=true]::before{content:'✓ '}
+#indList{gap:3px}
+/* Асаалттай индикаторын тохиргооны мөр */
+.iset{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;border:1px solid var(--blue);border-radius:8px;padding:6px 6px 6px 12px}
+.iset b{min-width:74px}.iset label{display:flex;gap:6px;align-items:center;flex:1}.iset input{flex:1;width:90px}.iset .x{padding:2px 9px}
+#indErr{grid-column:1/-1;margin:0;padding:0 10px}
+#indList h3{grid-column:1/-1;padding:10px 10px 4px;color:var(--mute);font-size:13px}
 
 /* ЗАХ ЗЭЭЛИЙН ШИНЖИЛГЭЭ */
 dialog.wide{width:min(1180px,96vw);max-height:92dvh}
