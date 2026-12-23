@@ -8,6 +8,7 @@
     python tools/update_mse.py APU KHAN     # зөвхөн сонгосон хувьцаа
     python tools/update_mse.py --auto       # өдөр тутмын автомат горим (давхар татахгүй)
 """
+import csv
 import datetime as dt
 import gzip
 import html as htmllib
@@ -27,6 +28,11 @@ OUT = Path(__file__).resolve().parent.parent / "data" / "mse"
 # Бүх түүхийг (1999 оноос) авна. Гэхдээ үүнээс өмнөх үед ханш 10-100 дахин үсэрсэн мөр олон тул
 # хуваалт илрүүлэхгүй, тест анхнаасаа энэ өдрөөс эхэлнэ (программ дотор өөрчилж болно)
 SAFE_DATE = 20120702
+# Хаалттай архив: makro-archive репог энэ хавтасны хажууд татсан (clone) бол анхдагч датаг тийш давхар хадгална
+ARCHIVE = Path(__file__).resolve().parent.parent.parent / "makro-archive"
+# Архивын багана -> биржийн талбарын нэр
+RAW = {"date": "dates", "open": "OpeningPrice", "high": "HighPrice", "low": "LowPrice", "close": "ClosingPrice",
+       "vwap": "VWAP", "prev_close": "PreviousClose", "volume": "Volume", "turnover": "Turnover", "trades": "Trades"}
 # Хувьцаа хуваах үед түгээмэл хэрэглэдэг харьцаанууд
 NICE = [2, 3, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
 
@@ -75,21 +81,37 @@ def parse_directory(page):
     return items
 
 
-def parse_history(page):
-    """Арилжааны хуудсанд шигтгэсэн JSON-оос өдрийн лаануудыг гаргана."""
+def parse_raw(page):
+    """Арилжааны хуудсанд шигтгэсэн JSON-оос хувьцааны ердийн арилжааны мөрүүдийг огноогоор нь ялгаж авна."""
     # data-trading-histories гэсэн шинж чанарын утгыг олно
     m = re.search(r"data-trading-histories='(\[.*?\])'", page, re.S)
-    if not m:
-        return []
-    days = {}
-    for r in json.loads(htmllib.unescape(m.group(1))):
-        # Зөвхөн энгийн хувьцааны ердийн арилжааг авна (багцын арилжааг оруулахгүй)
-        if r.get("MDSubOrderBookType") != "Regular" or r.get("securityType") != "CS":
-            continue
-        # Огноог түлхүүр болгосноор давхардсан мөр автоматаар арилна
-        days[r["dates"]] = [r["dates"], r.get("OpeningPrice"), r.get("HighPrice"),
-                            r.get("LowPrice"), r.get("ClosingPrice"), r.get("Volume")]
+    # Огноог түлхүүр болгосноор давхардсан мөр арилна. Багцын арилжааг оруулахгүй
+    days = {r["dates"]: r for r in (json.loads(htmllib.unescape(m.group(1))) if m else [])
+            if r.get("MDSubOrderBookType") == "Regular" and r.get("securityType") == "CS"}
     return [days[d] for d in sorted(days)]
+
+
+def save_raw(sym, raw):
+    """Анхдагч (хуваалтаар тохируулаагүй) датаг архивт CSV болгож хадгална. Хуучин мөрийг хэзээ ч устгахгүй."""
+    f = ARCHIVE / "mse" / "prices" / f"{sym}.csv"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    rows = {}
+    if f.exists():
+        with open(f, encoding="utf-8", newline="") as h:
+            rows = {r["date"]: r for r in csv.DictReader(h)}
+    # Биржээс ирсэн мөр нь хуучнаа шинэчилнэ, алга болсон өдөр хэвээр үлдэнэ
+    for r in raw:
+        rows[r["dates"]] = {k: r.get(v) for k, v in RAW.items()}
+    with open(f, "w", encoding="utf-8", newline="") as h:
+        w = csv.DictWriter(h, RAW, lineterminator="\n")
+        w.writeheader()
+        w.writerows(rows[d] for d in sorted(rows))
+
+
+def parse_history(raw):
+    """Анхдагч мөрөөс программд хэрэгтэй багануудыг авна: огноо, нээлт, дээд, доод, хаалт, ширхэг."""
+    return [[r["dates"], r.get("OpeningPrice"), r.get("HighPrice"), r.get("LowPrice"),
+             r.get("ClosingPrice"), r.get("Volume")] for r in raw]
 
 
 def clean(rows):
@@ -218,7 +240,7 @@ def main():
     def download(item):
         """Нэг хувьцааны түүхийг татна. Алдааг буцаавал бусад татлага зогсохгүй."""
         try:
-            return clean(parse_history(get(f"{BASE}/{item['id']}/tab/tradeinfo")))
+            return parse_raw(get(f"{BASE}/{item['id']}/tab/tradeinfo"))
         except Exception as e:
             return e
 
@@ -228,6 +250,10 @@ def main():
         try:
             if isinstance(rows, Exception):
                 raise rows
+            # Хаалттай архив байвал анхдагч датаг эхэлж хадгална
+            if rows and (ARCHIVE / ".git").exists():
+                save_raw(item["s"], rows)
+            rows = clean(parse_history(rows))
             # Биржийн хариу дутуу ирсэн бол байгаа түүхээ дарж бичихгүй
             old = index.get(item["s"])
             if old and old["full"] and len(rows) < old["days"] * 0.98:

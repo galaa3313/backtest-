@@ -21,5 +21,13 @@ if exist .git (
   git diff --cached --quiet || git commit -m "MSE data"
   git pull --rebase -q && git push
 )
+rem Haalttai arhiv ruu ilgeene
+if exist ..\makro-archive\.git (
+  pushd ..\makro-archive
+  git add mse
+  git diff --cached --quiet || git commit -m "MSE prices"
+  git pull --rebase -q && git push
+  popd
+)
 :end
 if not "%~1"=="auto" pause
