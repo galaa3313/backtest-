@@ -1,0 +1,666 @@
+/* ДЭЛГЭЦИЙН ЛОГИК: график, стратеги бүтээгч, дүн, дасгалын горим */
+(() => {
+  'use strict';
+  // ---------- ТУСЛАХ ФУНЦУУД ----------
+  const $ = id => document.getElementById(id);
+  // Гаднаас орж ирсэн нэрийг HTML болгохоос өмнө аюулгүй болгоно
+  const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+  // Хөтчийн санах ой (хориглосон горимд алдаа өгдөг тул хамгаална)
+  const store = {
+    get(k, d) { try { return JSON.parse(localStorage.getItem('laa.' + k)) ?? d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('laa.' + k, JSON.stringify(v)); } catch { /* хадгалах боломжгүй */ } },
+  };
+  // Тоог мянгатын таслалтай, тохирох нарийвчлалтай бичнэ
+  const num = (v, d) => v == null || isNaN(v) ? '–' : v === Infinity ? '∞' : v.toLocaleString('en-US', { minimumFractionDigits: d ?? 0, maximumFractionDigits: d ?? 2 });
+  const price = v => num(v, digits(v));
+  const digits = v => v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
+  // Хувийг тэмдэгтэй нь бичнэ: +12.3%
+  const pct = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, Math.abs(v) >= 1000 ? 0 : 1) + '%';
+  const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
+  const date = ts => { const s = new Date(ts).toISOString(); return s.slice(0, 10) + (isIntraday() ? ' ' + new Date(ts + 288e5).toISOString().slice(11, 16) : ''); };
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const clone = o => JSON.parse(JSON.stringify(o));
+
+  // Асуух цонх: хөтчийн prompt/confirm зарим орчинд хаалттай тул өөрийн цонхоор орлуулна.
+  // value өгвөл бичвэр асууж түүнийг буцаана, өгөхгүй бол зөвшөөрсөн эсэхийг (true/false) буцаана
+  function ask(title, ok, value) {
+    return new Promise(done => {
+      const d = $('askDlg'), i = $('askIn'), text = value !== undefined; let res = text ? '' : false;
+      $('askT').textContent = title; $('askOk').textContent = ok; i.hidden = !text; i.value = value || '';
+      const yes = () => { res = text ? i.value.trim() : true; d.close(); };
+      $('askOk').onclick = yes; $('askNo').onclick = () => d.close();
+      i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); yes(); } }; // Enter = зөвшөөрөх
+      d.onclose = () => done(res); d.showModal(); if (text) i.select();
+    });
+  }
+
+  // ---------- ТӨЛӨВ (програмын одоогийн байдал) ----------
+  const TFS = {
+    mse: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
+    world: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
+    live: [['15min', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1day', 'Өдөр', 'day', 1], ['1week', '7 хон', 'week', 1]],
+    csv: [['D', 'Файлаар', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
+    crypto: [['5m', '5м', 'minute', 5], ['15m', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1d', 'Өдөр', 'day', 1], ['1w', '7 хон', 'week', 1]],
+  };
+  // Зах зээл бүрийн анхны тохиргоо. Шимтгэл, зөрүү нь ТААМАГ тул хэрэглэгч өөрийнхөөрөө солино
+  const CFG = {
+    mse: { cap: 10000000, pos: 100, fee: 0.5, slip: 0.3, volcap: 20, int: 1, short: 0, cur: '₮' },
+    crypto: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
+    world: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
+    live: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
+    csv: { cap: 10000, pos: 100, fee: 0.05, slip: 0.02, volcap: 0, int: 0, short: 0, cur: '' },
+  };
+  const S = {
+    m: 'mse', sym: 'APU', tf: 'D', ...store.get('last', {}),  // сүүлд үзсэн хувьцаа
+    bars: [], res: null, rtab: 'sum', rp: null,
+    inds: store.get('inds', { VOL: 1 }),                      // нэмсэн индикаторууд
+    strat: store.get('strat', null) || clone(STRATS[0]),
+    cfg: {}, from: '', to: '', seq: 0, sel: null,
+  };
+  const cfg = () => S.cfg[S.m] ||= { ...CFG[S.m], ...store.get('cfg.' + S.m, {}) };
+  const isIntraday = () => S.m === 'crypto' ? /[mh]$/.test(S.tf) : S.m === 'live' ? /min|h$/.test(S.tf) : S.m === 'csv' && S.tf === 'D' && S.bars.length > 1 && S.bars[1].timestamp - S.bars[0].timestamp < 72e6;
+  // Багцалсан жагсаалттай зах зээл: МХБ ба гадаад
+  const INDEX = { mse: MSE_INDEX, world: WORLD_INDEX };
+  const meta = () => INDEX[S.m]?.list.find(x => x.s === S.sym);
+  const symName = () => INDEX[S.m] ? meta()?.n || '' : S.m === 'live' ? 'Twelve Data' : S.m === 'crypto' ? Data.CRYPTO.find(x => x[0] === S.sym)?.[1] || 'Binance' : 'Миний файл';
+
+  // ---------- ГРАФИК ----------
+  // Графикийн сангийн үгсийг монголоор бүртгэнэ
+  klinecharts.registerLocale('mn', { time: 'Огноо: ', open: 'Нээлт: ', high: 'Дээд: ', low: 'Доод: ', close: 'Хаалт: ', volume: 'Ширхэг: ', change: 'Өөрчлөлт: ', turnover: 'Дүн: ', second: 'сек', minute: 'мин', hour: 'цаг', day: 'өдөр', week: '7 хоног', month: 'сар', year: 'жил' });
+
+  // Хэмжих хэрэгсэл: хоёр цэгийн хоорондох хувь, лааны тоо
+  klinecharts.registerOverlay({
+    name: 'measure', totalStep: 3, needDefaultPointFigure: true, needDefaultXAxisFigure: true, needDefaultYAxisFigure: true,
+    createPointFigures: ({ coordinates: c, overlay }) => {
+      if (c.length < 2) return [];
+      // Хадгалснаас сэргээсэн цэгт дугаар байхгүй тул огноогоор нь олно
+      const at = p => p.dataIndex ?? S.bars.findIndex(k => k.timestamp >= p.timestamp);
+      const [a, b] = overlay.points, p = (b.value / a.value - 1) * 100, col = css(p >= 0 ? '--up' : '--dn');
+      return [
+        { type: 'polygon', attrs: { coordinates: [c[0], { x: c[1].x, y: c[0].y }, c[1], { x: c[0].x, y: c[1].y }] }, styles: { style: 'stroke_fill', color: col + '22', borderColor: col } },
+        { type: 'text', ignoreEvent: true, attrs: { x: (c[0].x + c[1].x) / 2, y: Math.min(c[0].y, c[1].y) - 6, text: `${pct(p)}, ${Math.abs(at(b) - at(a))} лаа`, align: 'center', baseline: 'bottom' }, styles: { color: css('--pane'), backgroundColor: col } },
+      ];
+    },
+  });
+
+  // Стратегийн шугамуудыг зурах ерөнхий индикатор (хэсэг бүрд нэг)
+  for (const p of ['main', 'rsi', 'macd', 'stoch', 'chg', 'vol']) klinecharts.registerIndicator({
+    name: 'STR_' + p, shortName: 'Стратеги', figures: [],
+    // Бэлэн тооцсон цувааг графикийн лаатай тааруулж өгнө
+    calc: (list, ind) => list.map((_, i) => { const o = {}; for (const f of ind.figures) { const v = ind.extendData?.[f.key]?.[i]; if (v != null && !isNaN(v)) o[f.key] = v; } return o; }),
+  });
+
+  // Арилжааны тэмдэг: авсан цэгт дээш, зарсан цэгт доош гурвалжин
+  klinecharts.registerIndicator({
+    name: 'TRADES', shortName: '', figures: [], zLevel: 10, calc: l => l.map(() => ({})),
+    draw: ({ ctx, chart, indicator, xAxis, yAxis }) => {
+      const { from, to } = chart.getVisibleRange(), up = css('--up'), dn = css('--dn');
+      ctx.save(); ctx.font = '600 11px Onest,sans-serif'; ctx.textAlign = 'center';
+      // Нэг гурвалжин зурна: dir=1 дээш (авах), -1 доош (зарах)
+      const tri = (i, dir, txt) => {
+        const b = S.bars[i]; if (!b || i < from - 1 || i > to + 1) return;
+        const x = xAxis.convertToPixel(i), y = yAxis.convertToPixel(dir > 0 ? b.low : b.high) + dir * 7;
+        ctx.fillStyle = dir > 0 ? up : dn; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 6, y + dir * 10); ctx.lineTo(x + 6, y + dir * 10); ctx.fill();
+        if (txt) ctx.fillText(txt, x, y + (dir > 0 ? 22 : -14));
+      };
+      const zoomed = to - from < 260;                        // хэт олон лаа харагдаж байвал бичвэрийг нууна
+      for (const t of indicator.extendData || []) {
+        const j = t.j ?? S.res?.e; if (j < from || t.i > to) continue;
+        // Авсан ба зарсан цэгийг холбосон тасархай шугам
+        ctx.strokeStyle = t.pnl > 0 ? up : dn; ctx.setLineDash([4, 3]); ctx.beginPath();
+        ctx.moveTo(xAxis.convertToPixel(t.i), yAxis.convertToPixel(t.px)); ctx.lineTo(xAxis.convertToPixel(j), yAxis.convertToPixel(t.xpx)); ctx.stroke(); ctx.setLineDash([]);
+        tri(t.i, t.dir, ''); if (t.j != null) tri(t.j, -t.dir, zoomed ? pct(t.pct) : '');
+      }
+      ctx.restore(); return true;
+    },
+  });
+
+  const chart = klinecharts.init('chart', { locale: 'mn', timezone: 'Asia/Ulaanbaatar' });
+  let pushBar = null;                                        // дасгалын горимд шинэ лаа нэмэх функц
+  chart.setDataLoader({
+    // График дата асуухад бэлэн массивыг өгнө (дасгалд зөвхөн нээгдсэн хэсгийг)
+    getBars: ({ callback }) => callback(S.rp ? S.bars.slice(0, S.rp.k) : S.bars, false),
+    subscribeBar: ({ callback }) => { pushBar = callback; },
+    unsubscribeBar: () => { pushBar = null; },
+  });
+
+  // Өнгөний горимыг графикт хэрэглэнэ
+  function paint() {
+    const c = n => css(n), txt = { color: c('--mute'), family: 'Onest,sans-serif' };
+    const bar = { upColor: c('--up'), downColor: c('--dn'), noChangeColor: c('--mute'), upBorderColor: c('--up'), downBorderColor: c('--dn'), noChangeBorderColor: c('--mute'), upWickColor: c('--up'), downWickColor: c('--dn'), noChangeWickColor: c('--mute') };
+    const full = !INDEX[S.m] || meta()?.full, type = full ? store.get('ctype', 'candle_solid') : 'area'; // зөвхөн хаалттай бол шугамаар
+    const phone = innerWidth < 900;
+    chart.setStyles({
+      grid: { horizontal: { color: c('--line'), style: 'solid', size: .5 }, vertical: { show: false } },
+      candle: { type, bar, area: { lineColor: c('--blue'), lineSize: 2, value: 'close', backgroundColor: [{ offset: 0, color: c('--blue') + '05' }, { offset: 1, color: c('--blue') + '30' }], point: { color: c('--blue'), rippleColor: c('--blue') + '40' } },
+        priceMark: { high: { color: c('--mute') }, low: { color: c('--mute') }, last: { upColor: c('--up'), downColor: c('--dn'), noChangeColor: c('--mute'), text: { family: 'Onest,sans-serif' } } },
+        tooltip: { showRule: phone ? 'follow_cross' : 'always', title: { show: false }, legend: { ...txt, size: 12 } } },
+      indicator: { tooltip: { showRule: phone ? 'follow_cross' : 'always', title: { ...txt, size: 12 }, legend: { ...txt, size: 12 } }, bars: [{ upColor: c('--up') + '80', downColor: c('--dn') + '80', noChangeColor: c('--mute') }], lastValueMark: { show: false } },
+      xAxis: { axisLine: { color: c('--line') }, tickLine: { show: false }, tickText: txt },
+      yAxis: { axisLine: { show: false }, tickLine: { show: false }, tickText: txt },
+      separator: { color: c('--line') },
+      crosshair: { horizontal: { line: { color: c('--mute') }, text: { backgroundColor: c('--mute'), borderColor: c('--mute'), color: c('--pane') } }, vertical: { line: { color: c('--mute') }, text: { backgroundColor: c('--mute'), borderColor: c('--mute'), color: c('--pane') } } },
+      overlay: { line: { color: c('--blue'), size: 1.5 }, point: { color: c('--blue'), borderColor: c('--blue') + '55', activeColor: c('--blue'), activeBorderColor: c('--blue') + '55' }, polygon: { color: c('--blue') + '22', borderColor: c('--blue') }, text: { color: c('--on'), backgroundColor: c('--blue'), family: 'Onest,sans-serif' } },
+    });
+  }
+
+  // Сонгосон хувьцааг ачаалж бүх дэлгэцийг шинэчилнэ
+  async function load() {
+    const seq = ++S.seq;                                     // хурдан сольсон үед хуучин хариуг хаяна
+    if (S.rp) endReplay(false);
+    if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = { crypto: '1d', live: '1day' }[S.m] || 'D';
+    renderTop(); notice('Датаг ачаалж байна');
+    try {
+      let bars;
+      if (S.m === 'mse') bars = Data.group(await Data.mse(S.sym), S.tf);
+      else if (S.m === 'world') bars = Data.group(await Data.world(S.sym), S.tf);
+      else if (S.m === 'live') bars = await Data.live(S.sym, S.tf, store.get('tdkey', ''));
+      else if (S.m === 'crypto') bars = await Data.crypto(S.sym, S.tf);
+      else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
+      if (seq !== S.seq) return;
+      if (!bars.length) throw new Error('Дата хоосон байна.');
+      S.bars = bars;
+      store.set('last', { m: S.m, sym: S.sym, tf: S.tf });
+    } catch (e) {
+      if (seq !== S.seq) return;
+      S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message); return;
+    }
+    show(); renderTop(); runTest(); restoreDraw();
+    // Датаны чанарын анхааруулга
+    const m = meta();
+    notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
+      : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
+  }
+  const notice = t => { $('notice').textContent = t; $('notice').hidden = !t; };
+
+  // Лааг графикт гаргана
+  function show() {
+    const t = TFS[S.m].find(x => x[0] === S.tf), last = S.bars.at(-1)?.close || 1;
+    let span = [t[2], t[3]];
+    if (S.m === 'csv' && isIntraday()) span = ['minute', Math.max(1, Math.round((S.bars[1].timestamp - S.bars[0].timestamp) / 6e4))];
+    paint();
+    chart.setSymbol({ ticker: S.sym, pricePrecision: digits(last), volumePrecision: S.m === 'crypto' ? 2 : 0 });
+    chart.setPeriod({ type: span[0], span: span[1] });
+    chart.resetData();                                       // getBars-ийг дахин дуудуулна
+  }
+
+  // Хэрэглэгчийн нэмж болох индикаторууд: [код, тайлбар, үндсэн график дээр үү]
+  const INDS = [['VOL', 'Арилжааны ширхэг', 0], ['MA', 'MA: энгийн дундаж', 1], ['EMA', 'EMA: жигнэсэн дундаж', 1], ['BOLL', 'Bollinger зурвас', 1], ['SAR', 'Parabolic SAR', 1], ['BBI', 'BBI: нийлмэл дундаж', 1], ['RSI', 'RSI: хэт авалт, зарагдалт', 0], ['MACD', 'MACD', 0], ['KDJ', 'KDJ (Stochastic)', 0], ['CCI', 'CCI', 0], ['WR', 'Williams %R', 0], ['OBV', 'OBV: ширхгийн урсгал', 0], ['DMI', 'DMI: трендийн хүч (ADX)', 0], ['ROC', 'ROC: өөрчлөлтийн хурд', 0], ['MTM', 'Momentum', 0], ['TRIX', 'TRIX', 0], ['BIAS', 'BIAS: дунджаас хазайлт', 0], ['PVT', 'PVT: үнэ-ширхгийн тренд', 0], ['VR', 'VR: ширхгийн харьцаа', 0], ['EMV', 'EMV: хөдөлгөөний хялбар', 0], ['AO', 'Awesome Oscillator', 0], ['PSY', 'PSY: сэтгэл зүйн шугам', 0]];
+  // Нэг индикаторыг асаах/унтраах
+  function setInd(name, on) {
+    if (!on) return chart.removeIndicator({ name });
+    const main = INDS.find(x => x[0] === name)?.[2];
+    // Үндсэн графикийнхийг лаан дээр давхарлаж, бусдыг доор нь тусад нь гаргана
+    chart.createIndicator(main ? { name, paneId: 'candle_pane' } : { name }, true);
+    if (!main) { const id = chart.getIndicators({ name })[0]?.paneId; if (id) chart.setPaneOptions({ id, height: innerWidth < 900 ? 62 : 76, minHeight: 40 }); }
+  }
+
+  // ---------- ЗУРАХ ХЭРЭГСЭЛ ----------
+  const DRAW = [
+    ['segment', 'Хэрчим', 'M5 19 19 5M3 19h4M17 5h4'], ['rayLine', 'Цацраг', 'M4 20 20 4M4 20h.01M20 4v5M20 4h-5'], ['horizontalStraightLine', 'Хэвтээ шугам (дэмжлэг, эсэргүүцэл)', 'M3 12h18M12 10v4'],
+    ['verticalStraightLine', 'Босоо шугам', 'M12 3v18M10 12h4'], ['parallelStraightLine', 'Параллель суваг', 'M3 15 15 3M9 21 21 9'], ['fibonacciLine', 'Фибоначчи түвшин', 'M3 4h18M3 9h18M3 14h18M3 20h18'],
+    ['measure', 'Хэмжих: хувь, лааны тоо', 'M4 4h16v16H4zM12 16V8M9 11l3-3 3 3'], ['brush', 'Чөлөөт зураас', 'M3 17c4-10 6 4 9-3s5-9 9-6'], ['simpleAnnotation', 'Тэмдэглэл бичих', 'M5 6V4h14v2M12 4v16M9 20h6'],
+  ];
+  const drawKey = () => `draw.${S.m}.${S.sym}`;
+  // Одоогийн бүх зураасыг хувьцаа тус бүрээр хадгална
+  function saveDraw() {
+    store.set(drawKey(), chart.getOverlays({ groupId: 'user' }).filter(o => o.currentStep === -1 || o.points.length).map(o => ({ name: o.name, extendData: o.extendData, points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })) })));
+  }
+  // Зураас бүрд өгөх үйлдлүүд
+  const drawOpts = o => ({
+    ...o, groupId: 'user',
+    onDrawEnd: () => { setTimeout(saveDraw); mark(null); },
+    onPressedMoveEnd: () => setTimeout(saveDraw),
+    onClick: e => { S.sel = e.overlay.id; },
+    onRemoved: () => { if (!S.wiping) setTimeout(saveDraw); },
+  });
+  function restoreDraw() {
+    S.wiping = 1; chart.removeOverlay({ groupId: 'user' }); S.wiping = 0; S.sel = null; // өмнөх хувьцааны зураасыг арилгана
+    for (const o of store.get(drawKey(), [])) chart.createOverlay(drawOpts(o));
+  }
+  // Идэвхтэй хэрэгслийг тодруулна
+  const mark = n => document.querySelectorAll('#draw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === n));
+  $('draw').innerHTML = DRAW.map(d => `<button data-d="${d[0]}" title="${d[1]}" aria-label="${d[1]}"><svg viewBox="0 0 24 24"><path d="${d[2]}"/></svg></button>`).join('')
+    + '<button data-d="del" title="Сонгосон зураасыг устгах. Сонгоогүй бол бүгдийг" aria-label="Зураас устгах"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>';
+  $('draw').onclick = async e => {
+    const n = e.target.closest('button')?.dataset.d; if (!n) return;
+    if (n === 'del') {
+      if (S.sel) chart.removeOverlay({ id: S.sel });
+      else if (chart.getOverlays({ groupId: 'user' }).length && await ask('Энэ хувьцаан дээрх бүх зураасыг устгах уу?', 'Устгах')) chart.removeOverlay({ groupId: 'user' });
+      S.sel = null; saveDraw(); return;
+    }
+    let ext; if (n === 'simpleAnnotation') { ext = await ask('Тэмдэглэл', 'График дээр тавих', ''); if (!ext) return; }
+    mark(n); chart.createOverlay(drawOpts({ name: n, extendData: ext }));
+  };
+
+  // ---------- ТЕСТ АЖИЛЛУУЛАХ ----------
+  const COLORS = () => [css('--blue'), css('--gold'), '#a05bd6', '#1aa6b8', '#d9628f', '#7a8b3c'];
+  function clearStrat() {
+    for (const p of ['main', 'rsi', 'macd', 'stoch', 'chg', 'vol']) chart.removeIndicator({ name: 'STR_' + p });
+    chart.removeIndicator({ name: 'TRADES' });
+  }
+  // 2012 оны 7-р сараас өмнөх МХБ-ийн ханш замбараагүй үсэрдэг тул тест анхнаасаа энэ өдрөөс эхэлнэ.
+  // Хэрэглэгч огноо сонгосон, эсвэл "хуучин түүх" сонголтыг асаасан бол түүнийг нь дагана
+  const SAFE = Date.UTC(2012, 6, 2);
+  const fromTs = m => S.from ? Date.parse(S.from) : m === 'mse' && !cfg().old ? SAFE : 0;
+  const testCfg = () => ({ ...cfg(), short: S.m === 'mse' ? 0 : cfg().short, from: fromTs(S.m), fresh: S.m === 'mse' && !cfg().old ? SAFE : 0, to: S.to ? Date.parse(S.to) + 864e5 - 1 : 0 });
+  // Тестийг дахин ажиллуулж, графикийн тэмдэг ба дүнг шинэчилнэ
+  function runTest() {
+    if (!S.bars.length || S.rp) return;
+    S.res = Engine.run(S.bars, S.strat, testCfg());
+    clearStrat();
+    // Дүрэмд орсон индикаторуудыг хэсэг хэсгээр нь цуглуулна
+    const panes = {}, seen = new Set(); let ci = 0; const col = COLORS();
+    for (const r of [...S.strat.entry.rules, ...S.strat.exit.rules]) for (const op of [r.l, r.r]) {
+      const pane = Ind.OPS[op.t].pane, key = Ind.label(op);
+      if (!pane || seen.has(key)) continue; seen.add(key);
+      const p = panes[pane] ||= { figs: [], data: {} }, id = 'k' + p.figs.length, color = col[ci++ % col.length];
+      p.figs.push({ key: id, title: key + ': ', type: 'line', styles: () => ({ color, size: 1.5 }) });
+      p.data[id] = Engine.series(op, S.bars, testCfg().fresh);
+    }
+    for (const [k, p] of Object.entries(panes)) {
+      const name = 'STR_' + k;
+      chart.createIndicator({ name, figures: p.figs, extendData: p.data, precision: k === 'vol' ? 0 : 2, ...(k === 'main' ? { paneId: 'candle_pane' } : {}) }, true);
+      if (k !== 'main') { const id = chart.getIndicators({ name })[0]?.paneId; if (id) chart.setPaneOptions({ id, height: 76, minHeight: 40 }); }
+    }
+    if (S.res) chart.createIndicator({ name: 'TRADES', paneId: 'candle_pane', extendData: S.res.open ? [...S.res.trades, S.res.open] : S.res.trades }, true);
+    renderResults();
+  }
+  // Тоо бичих бүрд биш, түр зогсоход тестлэнэ
+  let timer; const later = () => { clearTimeout(timer); timer = setTimeout(() => { store.set('strat', S.strat); store.set('cfg.' + S.m, cfg()); runTest(); }, 180); };
+
+  // ---------- ДЭЭД МӨР ----------
+  function renderTop() {
+    $('symCode').textContent = S.sym.replace('^', ''); $('symName').textContent = symName();
+    const a = S.bars.at(-1), b = S.bars.at(-2), ch = a && b ? (a.close / b.close - 1) * 100 : NaN;
+    $('quote').innerHTML = a ? `<b>${price(a.close)}</b> <span class="${cls(ch)}">${pct(ch)}</span> <span class="mute">${date(a.timestamp)}</span>` : '';
+    $('tfs').innerHTML = TFS[S.m].map(t => `<button data-tf="${t[0]}" aria-current="${t[0] === S.tf}">${t[1]}</button>`).join('');
+  }
+  $('tfs').onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; load(); } };
+
+  // ---------- СТРАТЕГИ БҮТЭЭГЧ ----------
+  // Нөхцөлийг монгол өгүүлбэрийн дарааллаар: [EMA 20] [EMA 50] [-ыг дээш огтолбол]
+  const CONDS = [['xu', '-ыг дээш огтолбол'], ['xd', '-ыг доош огтолбол'], ['gt', '-аас их бол'], ['lt', '-аас бага бол']];
+  const opHTML = (g, i, side, op) => `<div class="op"><select data-p="${g}.${i}.${side}.t" aria-label="${side === 'l' ? 'Юу' : 'Юутай харьцуулах'}">${Object.entries(Ind.OPS).filter(([k]) => side === 'r' || k !== 'num').map(([k, d]) => `<option value="${k}"${k === op.t ? ' selected' : ''}>${d.n}</option>`).join('')}</select>${Ind.OPS[op.t].p.map((d, k) => `<input type="number" step="any" data-p="${g}.${i}.${side}.p.${k}" value="${Number(op.p[k])}" title="${d[0]}" aria-label="${d[0]}">`).join('')}</div>`;
+  const groupHTML = (g, title) => {
+    const G = S.strat[g];
+    return `<section class="group ${g === 'entry' ? 'en' : 'ex'}"><h3>${title}${G.rules.length > 1 ? `<select data-m="${g}" aria-label="Дүрмүүдийг нэгтгэх"><option value="all"${G.m === 'all' ? ' selected' : ''}>бүгд биелбэл</option><option value="any"${G.m === 'any' ? ' selected' : ''}>аль нэг нь биелбэл</option></select>` : ''}</h3>
+    ${G.rules.map((r, i) => `<div class="rule">${opHTML(g, i, 'l', r.l)}${opHTML(g, i, 'r', r.r)}<div class="op c"><select data-p="${g}.${i}.c" aria-label="Нөхцөл">${CONDS.map(c => `<option value="${c[0]}"${c[0] === r.c ? ' selected' : ''}>${c[1]}</option>`).join('')}</select></div><button class="del" data-del="${g}.${i}" aria-label="Дүрэм устгах">×</button></div>`).join('') || '<p class="about">Дүрэм алга. ' + (g === 'entry' ? 'Дор хаяж нэг авах дүрэм нэмнэ үү.' : 'Зөвхөн доорх хязгааруудаар гарна.') + '</p>'}
+    <button class="add" data-add="${g}">Дүрэм нэмэх</button></section>`;
+  };
+  function renderStrat() {
+    const mine = store.get('mine', []), c = cfg(), st = S.strat;
+    const n = (k, t, v, tip = '') => `<label title="${tip}">${t}<input type="number" step="any" min="0" data-c="${k}" value="${v}"></label>`;
+    $('strat').innerHTML = `<div><select id="preset" aria-label="Стратеги сонгох"><option value="">${esc(st.name)}</option><optgroup label="Бэлэн стратеги">${STRATS.map((s, i) => `<option value="s${i}">${s.name}</option>`).join('')}</optgroup>${mine.length ? `<optgroup label="Миний хадгалсан">${mine.map((s, i) => `<option value="m${i}">${esc(s.name)}</option>`).join('')}</optgroup>` : ''}</select>
+      <p class="about">${esc(st.about || 'Өөрийн стратеги')}</p></div>
+      ${groupHTML('entry', 'Авах')}${groupHTML('exit', 'Зарах')}
+      <section class="nums">${n('sl', 'Алдагдлын хязгаар %', st.sl, 'Авсан ханшаас ийм хувь буувал зарна. 0 = ашиглахгүй')}${n('tp', 'Ашгийн зорилт %', st.tp, 'Ийм хувь өсвөл зарна. 0 = ашиглахгүй')}${n('tr', 'Дагах хязгаар %', st.tr, 'Оргил ханшаас ийм хувь буувал зарна. 0 = ашиглахгүй')}</section>
+      <details ${store.get('open', 1) ? 'open' : ''}><summary>Мөнгө ба зардал</summary><div class="nums">
+        ${n('cap', `Эхний мөнгө ${c.cur}`, c.cap)}${n('pos', 'Нэг удаад орох %', c.pos)}${n('fee', 'Шимтгэл %', c.fee, 'Брокерынхоо бодит шимтгэлийг бичнэ үү')}${n('slip', 'Ханшийн зөрүү %', c.slip, 'Авах, зарах ханшийн зөрүүнээс болж алдах хувь')}
+        ${n('volcap', 'Өдрийн ширхгийн хэдэн %', c.volcap, 'Тухайн өдөр арилжигдсан ширхгийн хэдэн хувиас ихийг авч, зарахгүй вэ. 0 = хязгааргүй')}</div>
+        ${S.m === 'mse' ? `<label class="chk"><input type="checkbox" data-k="old"${c.old ? ' checked' : ''}> 2012 оноос өмнөх түүхийг тестэд оруулах</label>` : `<label class="chk"><input type="checkbox" data-k="short"${c.short ? ' checked' : ''}> Уналтад ч арилжих (short)</label>`}
+        <p class="about">Шимтгэл, зөрүүний анхны утга нь таамаг. Өөрийн брокерын тоогоор солино уу.</p></details>
+      <section class="nums"><label>Эхлэх огноо<input type="date" data-d="from" value="${S.from}"></label><label>Дуусах огноо<input type="date" data-d="to" value="${S.to}"></label></section>
+      <div class="row"><button class="main" id="saveSt">Хадгалах</button>${mine.some(x => x.name === st.name) ? '<button class="ghost" id="delSt">Устгах</button>' : ''}</div>`;
+  }
+  // Нүдний утга өөрчлөгдөхөд стратегийг шинэчилнэ
+  $('strat').addEventListener('input', e => {
+    const d = e.target.dataset, v = e.target.value;
+    if (d.p) {
+      const k = d.p.split('.'), rule = S.strat[k[0]].rules[k[1]];
+      if (k[2] === 'c') rule.c = v;
+      else if (k[3] === 't') { rule[k[2]] = { t: v, p: Ind.OPS[v].p.map(x => x[1]) }; renderStrat(); } // шинэ индикатор: анхны тоонууд
+      else { if (v === '' || isNaN(+v)) return; rule[k[2]].p[k[4]] = +v; }
+    } else if (d.m) S.strat[d.m].m = v;
+    else if (d.c) { const x = Math.max(0, +v || 0); if (d.c in S.strat) S.strat[d.c] = Math.min(x, d.c === 'tp' ? 1e4 : 99); else cfg()[d.c] = d.c === 'pos' ? Math.min(100, x) : d.c === 'fee' || d.c === 'slip' ? Math.min(50, x) : x; }
+    else if (d.k) cfg()[d.k] = e.target.checked ? 1 : 0;
+    else if (d.d) S[d.d] = v;
+    else return;
+    later();
+  });
+  $('strat').addEventListener('change', e => {
+    if (e.target.id !== 'preset' || !e.target.value) return;
+    const [k, i] = [e.target.value[0], +e.target.value.slice(1)];
+    S.strat = clone(k === 's' ? STRATS[i] : store.get('mine', [])[i]); renderStrat(); later();
+  });
+  $('strat').addEventListener('click', async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.add) S.strat[b.dataset.add].rules.push({ l: { t: 'rsi', p: [14] }, c: b.dataset.add === 'entry' ? 'lt' : 'gt', r: { t: 'num', p: [b.dataset.add === 'entry' ? 40 : 70] } });
+    else if (b.dataset.del) { const [g, i] = b.dataset.del.split('.'); S.strat[g].rules.splice(+i, 1); }
+    else if (b.id === 'saveSt') {
+      const name = await ask('Стратегийн нэр', 'Хадгалах', S.strat.name); if (!name) return;
+      const mine = store.get('mine', []).filter(x => x.name !== name);          // ижил нэртэйг дарж бичнэ
+      S.strat.name = name; if (!STRATS.some(x => x.about === S.strat.about && x.name === name)) S.strat.about = 'Миний хадгалсан стратеги';
+      store.set('mine', [...mine, clone(S.strat)]);
+    } else if (b.id === 'delSt') { if (!await ask(`"${S.strat.name}" стратегийг устгах уу?`, 'Устгах')) return; store.set('mine', store.get('mine', []).filter(x => x.name !== S.strat.name)); }
+    else return;
+    renderStrat(); later();
+  });
+  $('strat').addEventListener('toggle', e => { if (e.target.tagName === 'DETAILS') store.set('open', e.target.open ? 1 : 0); }, true);
+
+  // ---------- ДҮНГИЙН ХЭСЭГ ----------
+  document.querySelector('#results .tabs').onclick = e => {
+    const r = e.target.dataset.r; if (!r) return; S.rtab = r;
+    document.querySelectorAll('#results .tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.r === r));
+    renderResults();
+  };
+  function renderResults() {
+    const R = S.res, el = $('rbody');
+    if (S.rp) { el.innerHTML = '<p class="mute">Дасгалын горим ажиллаж байна. Дуусгасны дараа тестийн дүн буцаж харагдана.</p>'; return; }
+    if (S.rtab === 'scan') return renderScan();
+    if (!R) { el.innerHTML = '<p>Тестлэх лаа хүрэлцэхгүй байна. Өөр хувьцаа сонгох эсвэл огнооны хязгаараа уртасгана уу.</p>'; return; }
+    ({ sum: renderSum, trades: renderTrades, opt: renderOpt })[S.rtab]();
+  }
+
+  function renderSum() {
+    const R = S.res, s = R.stats, c = cfg(), beat = s.net - s.hold;
+    // Хуурамч итгэл төрүүлэхгүйн тулд сул талыг шууд хэлнэ
+    const warns = [];
+    if (!s.n && !R.open) warns.push('Энэ хугацаанд авах дүрэм нэг ч удаа биелээгүй. Нөхцөлөө сулруулж үзнэ үү.');
+    else if (s.n < 30) warns.push(`Ердөө ${s.n} арилжаа байна. 30-аас цөөн үед дүн нь азаар гарсан байх магадлал өндөр.`);
+    if (R.capped) warns.push(`${R.capped} удаа зах зээл дээр хүссэн хэмжээгээр арилжих ширхэг хүрээгүй тул хэмжээг нь багасгаж, хэсэгчилсэн.`);
+    if (S.m === 'mse' && !meta()?.full) warns.push('Зөвхөн хаалтын ханшаар тооцсон. Ширхгийн хязгаар ажиллаагүй.');
+    if (S.m === 'mse' && S.bars[R.s].timestamp < SAFE - 7 * 864e5) warns.push('2008-2012 оны дата биржид алга, түүнээс өмнөх ханш олон дахин үсэрсэн тул энэ дүн бодит бус байж болно.');
+    if (S.m === 'world' && !meta()?.full) warns.push('Өдөрт нэг ханштай тул алдагдлын хязгаар, ашгийн зорилт бүдүүвч тооцогдоно.');
+    if (S.m === 'mse') warns.push('Ногдол ашиг ороогүй. Хадгалсан хүний бодит өгөөж үүнээс өндөр байж болно.');
+    const sig = R.exitNow ? 'Зарах дохио гарсан' : R.signal > 0 ? 'Авах дохио гарсан' : R.signal < 0 ? 'Short дохио гарсан' : R.open ? 'Позиц нээлттэй байна' : 'Дохио алга';
+    const row = (k, v, x = '', tip = '') => `<dt title="${tip}">${k}</dt><dd class="${x}">${v}</dd>`;
+    $('rbody').innerHTML = `<div class="sum"><div>
+      <p class="verdict">${num(c.cap, 0)}${c.cur} байсан бол <span class="${cls(s.net)}">${num(s.end, 0)}${c.cur}</span> болох байв</p>
+      <p style="margin:0">Стратеги <b class="${cls(s.net)}">${pct(s.net)}</b>. Зүгээр аваад хадгалсан бол <b class="${cls(s.hold)}">${pct(s.hold)}</b>, ${beat >= 0 ? 'стратеги илүү гарсан' : 'хадгалсан нь дээр байсан'}.</p>
+      ${warns.map(w => `<p class="warn">${w}</p>`).join('')}
+      <dl>${row('Жилийн дундаж өгөөж', pct(s.cagr), cls(s.cagr), '1 жилээс богино хугацаанд тооцохгүй')}${row('Хамгийн их уналт', '-' + num(s.dd, 1) + '%', 'dn', 'Оргилоосоо хамгийн ихдээ хэдэн хувь буусан')}${row('Хаагдсан арилжаа', s.n)}${row('Ашигтай арилжаа', isNaN(s.winp) ? '–' : num(s.winp, 0) + '%')}${row('Ашиг / алдагдал', num(s.pf, 2), '', 'Нийт ашиг ÷ нийт алдагдал. 1-ээс их бол ашигтай')}${row('Дундаж ашиг, алдагдал', `${pct(s.avgw)}, ${pct(s.avgl)}`)}${row('Дараалсан алдагдал', s.worst)}${row('Sharpe', num(s.sharpe, 2), '', 'Эрсдэлд ногдох өгөөж. 1-ээс дээш бол сайн')}${row('Зах зээлд байсан хугацаа', num(s.expo, 0) + '%')}${row('Төлсөн шимтгэл', num(s.fees, 0) + c.cur)}${row('Сүүлийн лаан дээр', sig)}</dl></div>
+      <div><canvas id="eq"></canvas><div class="legend"><span><i style="background:var(--blue)"></i>Стратеги</span><span><i style="background:var(--gold)"></i>Аваад хадгалсан</span><span><i style="background:var(--dn)"></i>Уналт</span><span id="eqTip"></span></div>
+      <p class="about">${date(S.bars[R.s].timestamp)} – ${date(S.bars[R.e].timestamp)}. Дохио лаа хаагдахад гарч, дараагийн лааны нээлтээр арилжина. Өнгөрсөн дүн ирээдүйг батлахгүй.</p></div></div>`;
+    drawEq();
+  }
+
+  // Хөрөнгийн муруйг зурна: дээр нь мөнгө, доор нь уналт
+  function drawEq(hover) {
+    const cv = $('eq'), R = S.res; if (!cv || !R) return;
+    const w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1; if (!w) return;
+    cv.width = w * dpr; cv.height = h * dpr; const x = cv.getContext('2d'); x.scale(dpr, dpr);
+    const eq = R.equity, base = S.bars[R.s].open, cap = cfg().cap, n = eq.length, H = h - 46, pad = 62;
+    const bh = eq.map((_, i) => S.bars[R.s + i].close / base * cap);
+    // Доод, дээд хязгаарыг хоёр муруйгаас олно
+    let lo = Infinity, hi = -Infinity; for (let i = 0; i < n; i++) { lo = Math.min(lo, eq[i], bh[i]); hi = Math.max(hi, eq[i], bh[i]); }
+    if (hi === lo) hi = lo + 1;
+    const X = i => i / Math.max(1, n - 1) * (w - pad), Y = v => 8 + (hi - v) / (hi - lo) * (H - 16);
+    x.font = '11px Onest,sans-serif'; x.fillStyle = css('--mute');
+    // Хэвтээ туслах шугам, тоонууд
+    for (let k = 0; k < 4; k++) { const v = lo + (hi - lo) * k / 3, y = Y(v); x.strokeStyle = css('--line'); x.lineWidth = .5; x.beginPath(); x.moveTo(0, y); x.lineTo(w - pad, y); x.stroke(); x.fillText(short(v), w - pad + 6, y + 4); }
+    const line = (a, c, lw) => { x.strokeStyle = c; x.lineWidth = lw; x.beginPath(); a.forEach((v, i) => i ? x.lineTo(X(i), Y(v)) : x.moveTo(X(i), Y(v))); x.stroke(); };
+    line(bh, css('--gold'), 1.3); line(eq, css('--blue'), 2);
+    // Уналтын талбай
+    let pk = cap, mx = 1; const dd = eq.map(v => { pk = Math.max(pk, v); const q = (pk - v) / pk * 100; mx = Math.max(mx, q); return q; });
+    x.fillStyle = css('--dn') + '55'; x.beginPath(); x.moveTo(0, H + 6); dd.forEach((v, i) => x.lineTo(X(i), H + 6 + v / mx * 36)); x.lineTo(X(n - 1), H + 6); x.fill();
+    x.fillStyle = css('--mute'); x.fillText('-' + num(mx, 0) + '%', w - pad + 6, h - 4);
+    // Хулгана хүрсэн цэгийн утга
+    if (hover != null) {
+      const i = Math.max(0, Math.min(n - 1, Math.round(hover / (w - pad) * (n - 1)))); x.strokeStyle = css('--mute'); x.lineWidth = 1; x.beginPath(); x.moveTo(X(i), 0); x.lineTo(X(i), h); x.stroke();
+      $('eqTip').textContent = `${date(S.bars[R.s + i].timestamp)}: ${short(eq[i])}, хадгалсан ${short(bh[i])}`;
+    } else $('eqTip').textContent = '';
+  }
+  // Том тоог богино бичнэ: 12.4 сая
+  const short = v => Math.abs(v) >= 1e9 ? num(v / 1e9, 1) + ' тэрб' : Math.abs(v) >= 1e6 ? num(v / 1e6, 1) + ' сая' : num(v, 0);
+  $('rbody').addEventListener('pointermove', e => { if (e.target.id === 'eq') drawEq(e.offsetX); });
+  $('rbody').addEventListener('pointerout', e => { if (e.target.id === 'eq') drawEq(); });
+
+  function renderTrades() {
+    const R = S.res, all = [...R.trades, ...(R.open ? [{ ...R.open, j: null, why: 'Нээлттэй' }] : [])].reverse();
+    $('rbody').innerHTML = all.length ? `<div class="row" style="margin-bottom:8px"><button class="ghost" id="csvOut">CSV татах</button><span class="mute">Мөр дээр дарвал график тэр арилжаа руу очно</span></div><div class="scroll"><table><thead><tr><th>Авсан</th><th>Ханш</th><th class="l">Зарсан</th><th>Ханш</th><th>Ширхэг</th><th>Ашиг ${cfg().cur}</th><th>%</th><th class="l">Гарсан шалтгаан</th></tr></thead><tbody>
+      ${all.slice(0, 500).map(t => `<tr data-go="${t.i}"><td>${date(S.bars[t.i].timestamp)}${t.dir < 0 ? ' short' : ''}</td><td>${price(t.px)}</td><td class="l">${t.j == null ? '' : date(S.bars[t.j].timestamp)}</td><td>${price(t.xpx)}</td><td>${num(t.qty, cfg().int ? 0 : 4)}</td><td class="${cls(t.pnl)}">${num(t.pnl, 0)}</td><td class="${cls(t.pct)}">${pct(t.pct)}</td><td class="l">${t.why}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p>Арилжаа хийгдээгүй байна. Авах дүрмээ сулруулж үзнэ үү.</p>';
+  }
+
+  // Файл татуулах ерөнхий функц
+  async function download(name, text, type = 'text/csv') {
+    const blob = text instanceof Blob ? text : new Blob([text], { type });
+    // Claude artifact дотор бол зөвшөөрөгдсөн татах аргыг ашиглана
+    if (window.claude?.use) { try { const d = await claude.use('downloads'); if (d) { await d.save({ filename: name, data: blob }); return; } } catch { /* хэрэглэгч болиулсан */ return; } }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
+  // --- ТОО ТААРУУЛАХ: эхний 70% дээр хайж, сүүлийн 30% дээр шалгана ---
+  function renderOpt() {
+    const ps = Engine.params(S.strat);
+    const opts = k => ps.map((p, i) => `<option value="${i}"${i === k ? ' selected' : ''}>${esc(p.name)} (${p.val})</option>`).join('');
+    const rng = v => { v = +v || 10; return [Math.max(1, Math.round(v * .4)), Math.round(v * 2), Math.max(1, Math.round(v * .2))]; };
+    const block = (id, k, none) => { const r = rng(ps[k]?.val); return `<div class="row" data-o="${id}"><select>${none ? '<option value="">(хоёр дахь тоо байхгүй)</option>' : ''}${opts(k)}</select><label>доод<input type="number" value="${r[0]}" style="width:72px" step="any"></label><label>дээд<input type="number" value="${r[1]}" style="width:72px" step="any"></label><label>алхам<input type="number" value="${r[2]}" style="width:72px" step="any"></label></div>`; };
+    $('rbody').innerHTML = `<p style="margin-top:0;max-width:75ch">Олон тоог туршиж хамгийн ашигтайг нь олно. Тоог түүхийн эхний 70% дээр сонгож, хараагүй үлдсэн 30% дээр шалгана. Шалгалт дээр муудсан бол тэр тоо зүгээр таарсан хэрэг.</p>
+      ${block('a', 0)}<div style="height:8px"></div>${block('b', Math.min(1, ps.length - 1), 1)}<div class="row" style="margin:10px 0"><button class="main" id="optGo">Хайж эхлэх</button></div><div id="optOut"></div>`;
+    $('rbody').querySelectorAll('[data-o] select').forEach(s => s.onchange = () => { if (s.value === '') return; const r = rng(ps[s.value].val); s.parentElement.querySelectorAll('input').forEach((x, i) => x.value = r[i]); });
+  }
+  function runOpt() {
+    const ps = Engine.params(S.strat), out = $('optOut'), c = testCfg(), R = S.res;
+    // Нэг мөрнөөс туршиж үзэх тоонуудын жагсаалт гаргана
+    const read = id => { const d = $('rbody').querySelector(`[data-o=${id}]`), k = d.querySelector('select').value; if (k === '') return null; const [lo, hi, st] = [...d.querySelectorAll('input')].map(x => +x.value); if (!(st > 0) || hi < lo) return null; const v = []; for (let x = lo; x <= hi + 1e-9 && v.length < 200; x += st) v.push(+x.toFixed(4)); return { p: ps[k], v }; };
+    const A = read('a'), B = read('b');
+    if (!A) { out.textContent = 'Доод тоо дээдээсээ бага, алхам 0-ээс их байх ёстой.'; return; }
+    const total = A.v.length * (B ? B.v.length : 1);
+    if (total > 1500) { out.textContent = `${total} хослол болж байна. 1500-аас бага байхаар алхмаа томруулна уу.`; return; }
+    // Түүхийг 70/30 харьцаагаар хуваах цэг
+    const cut = R.s + Math.floor((R.e - R.s) * .7), t1 = S.bars[cut].timestamp, t2 = S.bars[cut + 1]?.timestamp;
+    if (!t2 || cut - R.s < 60) { out.textContent = 'Түүх хэт богино байна.'; return; }
+    const list = [], jobs = []; for (const a of A.v) for (const b of B ? B.v : [null]) jobs.push([a, b]);
+    const seq = S.seq; let k = 0; $('optGo').disabled = true;
+    // Дэлгэцийг гацаахгүйн тулд багцаар тооцно
+    (function step() {
+      if (seq !== S.seq || !$('optOut')) return;
+      const t0 = performance.now();
+      while (k < jobs.length && performance.now() - t0 < 40) {
+        const [a, b] = jobs[k++]; let st = Engine.withParam(S.strat, A.p, a); if (B && B.p !== A.p) st = Engine.withParam(st, B.p, b);
+        const tr = Engine.run(S.bars, st, { ...c, to: t1 }), te = Engine.run(S.bars, st, { ...c, from: t2 });
+        if (tr && te) list.push({ a, b, tr: tr.stats, te: te.stats, st });
+      }
+      if (k < jobs.length) { out.textContent = `${k} / ${jobs.length}`; return void setTimeout(step); }
+      $('optGo').disabled = false; S.opt = list.sort((p, q) => q.tr.net - p.tr.net);
+      const top = S.opt.slice(0, 10), good = top.filter(x => x.te.net > x.te.hold).length, plus = top.filter(x => x.te.net > 0).length;
+      // Дулааны зураг: ногоон = ашигтай, улаан = алдагдалтай
+      const mx = Math.max(1, ...S.opt.map(x => Math.abs(x.tr.net))), heat = v => `background:color-mix(in srgb,var(${v >= 0 ? '--up' : '--dn'}) ${Math.round(Math.abs(v) / mx * 60)}%,transparent)`;
+      const map = new Map(S.opt.map(x => [x.a + '|' + x.b, x]));
+      out.innerHTML = `<p class="warn">Шилдэг ${top.length} хослолоос ${good} нь хараагүй хугацаанд "аваад хадгалах"-аас илүү, ${plus} нь ашигтай гарсан. ${Math.min(good, plus) < top.length / 2 ? 'Ихэнх нь шалгалтад тэнцээгүй тул эдгээр тоонд бүү найд.' : 'Дажгүй дохио боловч баталгаа биш.'}</p>
+        <div class="scroll"><table><thead><tr><th>${esc(A.p.name)} (${A.p.val})</th>${B ? `<th>${esc(B.p.name)} (${B.p.val})</th>` : ''}<th>Хайлт (70%)</th><th>Шалгалт (30%)</th><th>Шалгалтад хадгалсан</th><th>Арилжаа</th><th></th></tr></thead><tbody>${top.map((x, i) => `<tr><td>${x.a}</td>${B ? `<td>${x.b}</td>` : ''}<td class="${cls(x.tr.net)}">${pct(x.tr.net)}</td><td class="${cls(x.te.net)}">${pct(x.te.net)}</td><td>${pct(x.te.hold)}</td><td>${x.tr.n} + ${x.te.n}</td><td><button class="ghost" data-use="${i}">Хэрэглэх</button></td></tr>`).join('')}</tbody></table></div>
+        ${B && A.v.length <= 25 && B.v.length <= 25 ? `<h3 style="margin:16px 0 6px">Хайлтын газрын зураг</h3><p class="about">Ойролцоо нүднүүд бүгд ногоон бол тогтвортой. Ганц нүд тодорч байвал санамсаргүй.</p><div class="scroll"><table class="heat"><tr><th>${esc(A.p.name)} (${A.p.val}) \\ ${esc(B.p.name)} (${B.p.val})</th>${B.v.map(b => `<th>${b}</th>`).join('')}</tr>${A.v.map(a => `<tr><th>${a}</th>${B.v.map(b => { const x = map.get(a + '|' + b); return x ? `<td style="${heat(x.tr.net)}">${num(x.tr.net, 0)}</td>` : '<td></td>'; }).join('')}</tr>`).join('')}</table></div>` : ''}`;
+    })();
+  }
+
+  // --- БҮХ ХУВЬЦААГААР: одоогийн стратегийг МХБ-ийн хувьцаа бүр дээр турших ---
+  function renderScan() {
+    const el = $('rbody');
+    el.innerHTML = `<div class="row"><button class="main" id="scanGo">${S.m === 'world' ? 'Гадаад хэрэгсэл' : 'МХБ-ийн хувьцаа'} бүр дээр турших</button><label><input type="checkbox" id="scanAll"${S.scanAll ? ' checked' : ''}> Зөвхөн хаалтын ханштайг оруулах</label></div><div id="scanOut" style="margin-top:10px">${S.scan ? '' : '<p class="mute">Одоогийн стратегиа бүх хувьцаан дээр нэг дор тестэлж, хаана ажилласан, хаана одоо дохио гарсныг харна.</p>'}</div>`;
+    if (S.scan) drawScan();
+  }
+  async function runScan() {
+    const wm = S.m === 'world', I = wm ? WORLD_INDEX : MSE_INDEX; S.scanM = wm ? 'world' : 'mse';
+    S.scanAll = $('scanAll').checked; const list = I.list.filter(x => (x.full || S.scanAll) && x.k !== 'index'), rows = [];
+    $('scanGo').disabled = true;
+    // Тухайн зах зээлийн тохиргоо. Хуучин түүхийг оруулах эсэхийг мөн эндээс авна
+    const k = S.scanM, mc = { ...CFG[k], ...store.get('cfg.' + k, {}), ...(S.cfg[k] || {}) }, fresh = wm || mc.old ? 0 : SAFE;
+    const c = { ...mc, short: wm ? mc.short : 0, fresh, from: S.from ? Date.parse(S.from) : fresh, to: testCfg().to };
+    for (const [i, m] of list.entries()) {
+      try { const b = await (wm ? Data.world : Data.mse)(m.s), r = Engine.run(b, S.strat, c); if (r) rows.push({ m, s: r.stats, sig: Data.day(I.updated) - Data.day(m.last) > 45 * 864e5 ? 'Арилжаа зогссон' : r.exitNow ? 'Зарах' : r.signal > 0 ? 'Авах' : r.open ? 'Эзэмшиж байна' : '' }); } catch { /* файл дутуу бол алгасна */ }
+      if (i % 8 === 0) { const o = $('scanOut'); if (o) o.textContent = `${i + 1} / ${list.length}`; await new Promise(r => setTimeout(r)); }
+    }
+    S.scan = rows.sort((a, b) => b.s.net - a.s.net); S.scanName = S.strat.name;
+    if (S.rtab === 'scan') renderScan();
+  }
+  function drawScan() {
+    const R = S.scan, o = $('scanOut'); if (!R.length) { o.textContent = 'Тестлэх дата алга.'; return; }
+    const beat = R.filter(x => x.s.net > x.s.hold).length, // Голч утга: цөөн хувьцааны хэт том өсөлтөд дундаж хазайдаг тул
+      med = k => { const v = R.map(x => x.s[k]).sort((a, b) => a - b); return v[v.length >> 1]; }, avg = med('net'), avgH = med('hold');
+    o.innerHTML = `<p><b>${esc(S.scanName)}</b>: ${R.length} хэрэгслийн ${beat} дээр нь "аваад хадгалах"-аас илүү гарсан. Голч өгөөж ${pct(avg)}, хадгалсан бол ${pct(avgH)}.</p><div class="scroll"><table><thead><tr><th>Хувьцаа</th><th>Стратеги</th><th>Хадгалсан</th><th>Их уналт</th><th>Арилжаа</th><th>Ашигтай</th><th class="l">Сүүлийн дохио</th></tr></thead><tbody>${R.map(x => `<tr data-sym="${x.m.s}" data-go><td><b>${x.m.s}</b> <span class="mute">${esc(x.m.n)}</span></td><td class="${cls(x.s.net)}">${pct(x.s.net)}</td><td>${pct(x.s.hold)}</td><td>-${num(x.s.dd, 0)}%</td><td>${x.s.n}</td><td>${isNaN(x.s.winp) ? '–' : num(x.s.winp, 0) + '%'}</td><td class="l">${x.sig}</td></tr>`).join('')}</tbody></table></div>`;
+  }
+
+  // Дүнгийн хэсэг доторх бүх товчийг нэг газраас удирдана
+  $('rbody').addEventListener('click', e => {
+    const b = e.target.closest('button'), tr = e.target.closest('tr[data-go]');
+    if (b?.id === 'optGo') runOpt();
+    else if (b?.id === 'scanGo') runScan();
+    else if (b?.dataset.use) { S.strat = clone(S.opt[b.dataset.use].st); renderStrat(); later(); S.rtab = 'sum'; document.querySelector('[data-r=sum]').click(); }
+    else if (b?.id === 'csvOut') download(`${S.sym}_trades.csv`, '\uFEFF' + ['Авсан,Авсан ханш,Зарсан,Зарсан ханш,Ширхэг,Ашиг,Хувь,Шалтгаан', ...S.res.trades.map(t => [date(S.bars[t.i].timestamp), t.px, date(S.bars[t.j].timestamp), t.xpx, t.qty, t.pnl.toFixed(2), t.pct.toFixed(2), t.why].join(','))].join('\n'));
+    else if (tr?.dataset.sym) { S.m = S.scanM; S.sym = tr.dataset.sym; S.tf = 'D'; tab('chart'); load().then(renderStrat); }
+    else if (tr) { tab('chart'); chart.scrollToDataIndex(Math.min(S.bars.length - 1, +tr.dataset.go + 40), 300); }
+  });
+
+  // ---------- ДАСГАЛЫН ГОРИМ (bar replay) ----------
+  function startReplay() {
+    if (S.bars.length < 60) return notice('Дасгал хийхэд дор хаяж 60 лаа хэрэгтэй.');
+    clearStrat();
+    // Санамсаргүй цэгээс эхлүүлнэ: юу болохыг мэдэхгүй байх нь дасгалын гол утга
+    const n = S.bars.length, k = Math.floor(n * (.3 + Math.random() * .5));
+    S.rp = { k, k0: k, cash: cfg().cap, qty: 0, px: 0, n: 0, win: 0, id: 0 };
+    $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
+    chart.resetData(); rpInfo(); renderResults(); $('quote').textContent = '';
+  }
+  function rpInfo() {
+    const r = S.rp, b = S.bars[r.k - 1], eq = r.cash + r.qty * b.close, p = (eq / cfg().cap - 1) * 100, h = (b.close / S.bars[r.k0 - 1].close - 1) * 100;
+    $('rpInfo').innerHTML = `${date(b.timestamp)} <b class="${cls(p)}">${pct(p)}</b> <span class="mute">хадгалсан ${pct(h)}, ${r.n} арилжаа</span>`;
+    $('rpBuy').disabled = r.qty > 0; $('rpSell').disabled = !r.qty;
+  }
+  // Нэг лаа урагшилна
+  function rpStep() {
+    const r = S.rp; if (!r) return;
+    if (r.k >= S.bars.length) { rpStop(); return notice('Түүх дууслаа. Дүнгээ хараад "Дуусгах" дарна уу.'); }
+    pushBar?.(S.bars[r.k++]); rpInfo();
+  }
+  const rpStop = () => { if (S.rp) { clearInterval(S.rp.id); S.rp.id = 0; } $('rpPlay').textContent = 'Тоглуулах'; };
+  function rpTrade(buy) {
+    const r = S.rp, b = S.bars[r.k - 1], c = cfg(), f = c.fee / 100;
+    // Одоогийн лааны хаалтын ханшаар, шимтгэл ба зөрүүг тооцож арилжина
+    if (buy) { r.px = b.close * (1 + c.slip / 100); let q = r.cash * c.pos / 100 / (r.px * (1 + f)); if (c.int) q = Math.floor(q); if (!q) return; r.qty = q; r.cost = q * r.px * (1 + f); r.cash -= r.cost; }
+    else { const got = r.qty * b.close * (1 - c.slip / 100) * (1 - f); r.cash += got; r.n++; if (got > r.cost) r.win++; r.qty = 0; }
+    // Графикт тэмдэг тавина
+    chart.createOverlay({ name: 'simpleAnnotation', groupId: 'rp', lock: true, extendData: buy ? 'Авав' : 'Зарав', points: [{ timestamp: b.timestamp, value: b.high }] });
+    rpInfo();
+  }
+  function endReplay(redraw = true) {
+    rpStop(); S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' });
+    if (redraw) { notice(''); show(); renderTop(); runTest(); }
+  }
+  $('repBtn').onclick = () => S.rp ? endReplay() : startReplay();
+  $('rpEnd').onclick = () => endReplay();
+  $('rpStep').onclick = rpStep;
+  $('rpBuy').onclick = () => rpTrade(true); $('rpSell').onclick = () => rpTrade(false);
+  $('rpPlay').onclick = () => { if (S.rp.id) return rpStop(); S.rp.id = setInterval(rpStep, 450); $('rpPlay').textContent = 'Зогсоох'; };
+
+  // ---------- ХУВЬЦАА ХАЙХ ЦОНХ ----------
+  let mkt = S.m;
+  async function renderList() {
+    const q = $('symQ').value.trim().toUpperCase(), hit = (...a) => a.some(x => x.toUpperCase().includes(q)), el = $('symList');
+    document.querySelectorAll('#mktTabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.m === mkt));
+    if (mkt === 'mse') {
+      const L = MSE_INDEX.list.filter(x => hit(x.s, x.n));
+      const u = String(MSE_INDEX.updated);
+      el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: open.mse.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t}-р ангилал, ${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
+    } else if (mkt === 'world') {
+      const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть' }, u = String(WORLD_INDEX.updated);
+      let prev = ''; // шинэ бүлэг эхлэхэд гарчиг тавина
+      el.innerHTML = `<p class="pad mute" style="margin:0">Өдрийн ханш, ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл</p>` + (WORLD_INDEX.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s.replace('^', ''))}</b><span>${esc(x.n)}</span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>') + (WORLD_INDEX.list.some(x => x.k === 'stock') ? '' : '<p class="pad mute">АНУ-ын хувьцааг "Шууд API", криптог "Крипто live" табаас нээнэ.</p>') + ('<p class="pad mute">Жагсаалтад байхгүй хэрэгслийг "Шууд API" эсвэл "Миний файл"-аар нээнэ.</p>');
+    } else if (mkt === 'live') {
+      const L = [['AAPL', 'Apple'], ['NVDA', 'NVIDIA'], ['SPY', 'S&P 500 ETF'], ['GLD', 'Алт ETF'], ['EUR/USD', 'Евро / доллар'], ['GBP/USD', 'Фунт / доллар'], ['USD/JPY', 'Доллар / иен'], ['BTC/USD', 'Bitcoin']].filter(x => hit(...x));
+      const own = /^[A-Z0-9./:-]{1,20}$/.test(q) && !L.some(x => x[0] === q);
+      // Түлхүүр зөвхөн энэ хөтөчид хадгалагдаж, зөвхөн Twelve Data руу илгээгдэнэ
+      el.innerHTML = window.claude ? '<p class="pad">Claude доторх хувилбарт гаднын API хаалттай. Татаж авсан Лаа программд ажиллана.</p>' : `<div class="pad"><label>Twelve Data түлхүүр<input id="tdKey" type="password" autocomplete="off" style="width:100%;margin-top:4px" value="${esc(store.get('tdkey', ''))}"></label><p class="about">twelvedata.com дээр үнэгүй бүртгүүлээд авна. Өдөрт 800 хүсэлт. Түлхүүр зөвхөн энэ хөтөчид хадгалагдана.</p></div>` + L.map(x => `<button class="item" data-s="${x[0]}"><b style="grid-column:1/3">${x[0]}</b><span class="mute">${x[1]}</span></button>`).join('') + (own ? `<button class="item" data-s="${esc(q)}"><b style="grid-column:1/4">${esc(q)}-г нээх</b></button>` : '');
+      if ($('tdKey')) $('tdKey').oninput = e => store.set('tdkey', e.target.value.trim());
+    } else if (mkt === 'crypto') {
+      const L = Data.CRYPTO.filter(x => hit(...x)), own = /^[A-Z0-9]{5,20}$/.test(q) && !L.some(x => x[0] === q);
+      el.innerHTML = L.map(x => `<button class="item" data-s="${x[0]}"><b style="grid-column:1/3">${x[0]}</b><span class="mute">${x[1]}</span></button>`).join('') + (own ? `<button class="item" data-s="${q}"><b style="grid-column:1/4">${q} хослолыг Binance-ээс нээх</b></button>` : '') + '<p class="pad mute">Жагсаалтад байхгүй хослолыг бүтэн нэрээр нь бичнэ үү. Жишээ нь ARBUSDT</p>';
+    } else {
+      const names = await Data.files.list().catch(() => []);
+      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">CSV файл оруулах<input type="file" id="csvIn" accept=".csv,.txt" hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
+        + names.filter(n => hit(n)).map(n => `<div class="row" style="flex-wrap:nowrap"><button class="item" data-s="${esc(n)}"><b style="grid-column:1/4">${esc(n)}</b></button><button data-rm="${esc(n)}" aria-label="Файл устгах">×</button></div>`).join('');
+      $('csvIn').onchange = async e => {
+        const f = e.target.files[0]; if (!f) return;
+        try { const bars = Data.parseCSV(await f.text()), n = f.name.replace(/\.[^.]+$/, '').slice(0, 40); await Data.files.put(n, bars); pick('csv', n); } catch (x) { $('csvErr').textContent = x.message; }
+      };
+    }
+  }
+  function pick(m, s) { S.m = m; S.sym = s; S.from = S.to = ''; $('symDlg').close(); renderStrat(); load(); }
+  $('symBtn').onclick = () => { mkt = S.m; $('symQ').value = ''; $('symDlg').showModal(); renderList(); };
+  $('symQ').oninput = renderList;
+  $('symQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('symList').querySelector('[data-s]')?.click(); } }; // Enter = эхний илэрц
+  $('mktTabs').onclick = e => { if (e.target.dataset.m) { mkt = e.target.dataset.m; renderList(); } };
+  $('symList').onclick = async e => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.rm) { if (await ask(`"${b.dataset.rm}" файлыг устгах уу?`, 'Устгах')) { await Data.files.del(b.dataset.rm); renderList(); } } else pick(mkt, b.dataset.s);
+  };
+
+  // ---------- ЗАХ ЗЭЭЛИЙН ШИНЖИЛГЭЭ ----------
+  const MK = { res: null, key: 'value', liq: 2 };            // эрэмбэлэх багана, хөрвөх чадварын шүүлт
+  const MCOLS = [['close', 'Ханш'], ['m1', '1 сар'], ['m3', '3 сар'], ['ytd', 'Оны эхнээс'], ['y1', '1 жил'], ['fromHi', 'Жилийн дээдээс'], ['vol', 'Хэлбэлзэл'], ['dd', 'Их уналт'], ['value', 'Өдрийн дүн ₮'], ['traded', 'Арилжаатай өдөр'], ['surge', 'Идэвх']];
+  $('mktBtn').onclick = async () => {
+    $('mktDlg').showModal(); if (MK.res) return drawMarket();
+    // Бүх хувьцааны датаг ачаалж нэг дор тооцно
+    const list = []; $('mktBody').textContent = 'Тооцож байна';
+    for (const m of MSE_INDEX.list) try { list.push({ s: m.s, n: m.n, bars: await Data.mse(m.s) }); } catch { /* файл дутуу */ }
+    MK.res = Market.run(list); drawMarket();
+  };
+  function drawMarket() {
+    const { asOf, rows, sum: s } = MK.res, d = new Date(asOf).toISOString().slice(0, 10), old = (Date.now() - asOf) / 864e5;
+    const list = rows.filter(r => r.liq >= MK.liq).sort((a, b) => (isNaN(a[MK.key]) ? 1 : isNaN(b[MK.key]) ? -1 : b[MK.key] - a[MK.key]));
+    const cell = (r, k) => k === 'close' ? price(r.close) : k === 'value' ? short(r.value) : k === 'surge' ? (isNaN(r.surge) ? '–' : num(r.surge, 1) + 'x') : k === 'traded' || k === 'vol' ? num(r[k], 0) + '%' : k === 'dd' ? '-' + num(r.dd, 0) + '%' : `<span class="${cls(r[k])}">${pct(r[k])}</span>`;
+    const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
+    $('mktBody').innerHTML = `${old > 5 ? `<p class="warn">Дата ${d}-нд дууссан. Шинэчлэгчийг ажиллуулж нөхнө үү.</p>` : ''}
+      <div class="sum"><div><p class="verdict">Идэвхтэй ${s.active} хувьцаанаас ${s.liquid} нь л чөлөөтэй авч, зарах хэмжээний арилжаатай</p>
+      <dl>${row('Голч өгөөж, 1 сар', pct(s.m1))}${row('Голч өгөөж, оны эхнээс', pct(s.ytd))}${row('Голч өгөөж, 1 жил', pct(s.y1))}${row('50 өдрийн дунджаас дээш', num(s.up50, 0) + '%')}${row('200 өдрийн дунджаас дээш', num(s.up200, 0) + '%')}${row('Жилийн дээддээ ойр (5%)', s.nearHi)}${row('Жилийн доодод ойр (5%)', s.nearLo)}${row('Эхний 5 хувьцааны дүнд эзлэх хувь', num(s.top5, 0) + '%')}</dl></div>
+      <div><canvas id="idx"></canvas><p class="about">Хөрвөх чадвартай ${s.liquid} хувьцааны жигд жинтэй индекс, 1 жил, эхлэл = 100. Одоо идэвхтэй хувьцаанаас бүрдсэн тул өнгөрсөн өгөөж бодит байдлаас сайхан харагдана. ${d} хүртэл. Ногдол ашиг ороогүй.</p></div></div>
+      <div class="row" style="margin-bottom:8px"><label>Хөрвөх чадвар <select id="mLiq"><option value="2">өдөрт 10 сая ₮-өөс дээш</option><option value="1">1 сая ₮-өөс дээш</option><option value="0">бүгд</option></select></label><span class="mute">Баганын нэр дээр дарж эрэмбэлнэ. Идэвх = сүүлийн 5 өдрийн дүн ÷ өмнөх дундаж</span></div>
+      <div class="scroll"><table><thead><tr><th>Хувьцаа</th>${MCOLS.map(c => `<th><button data-mk="${c[0]}" aria-pressed="${MK.key === c[0]}">${c[1]}</button></th>`).join('')}</tr></thead><tbody>${list.map(r => `<tr data-go data-sym="${r.s}"><td title="${esc(r.n)}"><b>${r.s}</b></td>${MCOLS.map(c => `<td>${cell(r, c[0])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+    $('mLiq').value = MK.liq; drawIdx();
+  }
+  // Индексийн шугамыг зурна
+  function drawIdx() {
+    const cv = $('idx'), I = MK.res.index, w = cv.clientWidth, h = cv.clientHeight, dpr = devicePixelRatio || 1; if (!w || I.length < 2) return;
+    cv.width = w * dpr; cv.height = h * dpr; const x = cv.getContext('2d'); x.scale(dpr, dpr);
+    const lo = Math.min(...I.map(p => p.v)), hi = Math.max(...I.map(p => p.v)), X = i => i / (I.length - 1) * (w - 44), Y = v => 8 + (hi - v) / (hi - lo || 1) * (h - 34);
+    x.font = '11px Onest,sans-serif'; x.fillStyle = css('--mute'); x.strokeStyle = css('--line');
+    for (let k = 0; k < 4; k++) { const v = lo + (hi - lo) * k / 3; x.beginPath(); x.moveTo(0, Y(v)); x.lineTo(w - 44, Y(v)); x.stroke(); x.fillText(num(v, 0), w - 38, Y(v) + 4); }
+    // Доод тэнхлэгт эхлэл, дунд, төгсгөлийн сар
+    [0, I.length >> 1, I.length - 1].forEach((i, k) => { x.textAlign = ['left', 'center', 'right'][k]; x.fillText(new Date(I[i].t).toISOString().slice(0, 7), X(i), h - 4); });
+    x.strokeStyle = css('--blue'); x.lineWidth = 2; x.beginPath(); I.forEach((p, i) => i ? x.lineTo(X(i), Y(p.v)) : x.moveTo(X(i), Y(p.v))); x.stroke();
+  }
+  $('mktBody').onclick = e => {
+    const k = e.target.dataset.mk, tr = e.target.closest('tr[data-sym]');
+    if (k) { MK.key = k; drawMarket(); } else if (tr) { $('mktDlg').close(); S.tf = 'D'; S.m = 'mse'; pick('mse', tr.dataset.sym); }
+  };
+  $('mktBody').onchange = e => { if (e.target.id === 'mLiq') { MK.liq = +e.target.value; drawMarket(); } };
+
+  // ---------- БУСАД ТОВЧНУУД ----------
+  const drawInds = () => { $('indList').innerHTML = INDS.map(x => `<button data-i="${x[0]}" aria-pressed="${!!S.inds[x[0]]}">${x[1]}</button>`).join(''); };
+  $('indBtn').onclick = () => { drawInds(); $('indDlg').showModal(); };
+  $('indList').onclick = e => { const n = e.target.dataset.i; if (!n) return; S.inds[n] = S.inds[n] ? 0 : 1; setInd(n, S.inds[n]); store.set('inds', S.inds); drawInds(); };
+  // Цонхны гадна эсвэл × дээр дарвал хаана
+  document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d || e.target.closest('[data-close]')) d.close(); }));
+  $('ctype').value = store.get('ctype', 'candle_solid');
+  $('ctype').onchange = e => { store.set('ctype', e.target.value); paint(); };
+  $('logBtn').onclick = e => { const on = e.target.getAttribute('aria-pressed') !== 'true'; e.target.setAttribute('aria-pressed', on); chart.overrideYAxis({ paneId: 'candle_pane', name: on ? 'logarithm' : 'normal' }); };
+  $('shotBtn').onclick = () => {
+    // График зургийг base64-өөс файл болгоно
+    const raw = atob(chart.getConvertPictureUrl(true, 'png', css('--pane')).split(',')[1]);
+    download(`${S.sym}.png`, new Blob([Uint8Array.from(raw, c => c.charCodeAt(0))], { type: 'image/png' }));
+  };
+  $('themeBtn').onclick = () => { const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = t; store.set('theme', t); paint(); runTest(); };
+  // Утсан дээр гурван дэлгэцийн хооронд шилжинэ
+  function tab(t) { document.body.dataset.tab = t; document.querySelectorAll('#mnav button').forEach(b => b.setAttribute('aria-current', b.dataset.t === t)); if (t === 'chart') chart.resize(); else if (t === 'results' && S.rtab === 'sum') drawEq(); }
+  $('mnav').onclick = e => { if (e.target.dataset.t) tab(e.target.dataset.t); };
+  // Дасгалд: сум баруун = дараагийн лаа. Delete = сонгосон зураасыг устгах
+  addEventListener('keydown', e => {
+    if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+    if (S.rp && e.key === 'ArrowRight') { e.preventDefault(); rpStep(); }
+    if (e.key === 'Delete' && S.sel) { chart.removeOverlay({ id: S.sel }); S.sel = null; }
+  });
+  new ResizeObserver(() => { chart.resize(); drawEq(); }).observe($('center').firstElementChild);
+
+  // ---------- ЭХЛҮҮЛЭХ ----------
+  // Хадгалсан горим байхгүй бол төхөөрөмжийн тохиргоог дагана
+  document.documentElement.dataset.theme = store.get('theme', document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
+  // Хадгалсан хувьцаа жагсаалтаас алга болсон бол АПУ-г нээнэ
+  if (!TFS[S.m] || (INDEX[S.m] && !meta())) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
+  paint();
+  for (const n in S.inds) if (S.inds[n]) setInd(n, 1);
+  renderStrat(); load();
+  // Claude artifact дотор гаднын холболт хаалттай тул шууд API-ийн табуудыг нууна
+  if (window.claude) document.querySelectorAll('#mktTabs [data-m=crypto],#mktTabs [data-m=live]').forEach(b => { b.hidden = true; });
+  window.__laa = { S, chart };                               // алдаа хайхад хэрэгтэй
+})();

@@ -1,0 +1,141 @@
+/* ФОНТ: Onest (SIL OFL лиценз). Ө, Ү үсэг cyrillic-ext файлд бий */
+@font-face{font-family:Onest;src:url(../fonts/onest-cyrillic-ext.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0460-052F}
+@font-face{font-family:Onest;src:url(../fonts/onest-cyrillic.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+2116}
+@font-face{font-family:Onest;src:url(../fonts/onest-latin.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2212}
+
+/* ӨНГӨ: хадаг цэнхэр (үндсэн), галын шар (лааны дөл), өсөлт/уналт */
+:root{--bg:#e9eef6;--pane:#fff;--field:#f1f4f9;--ink:#15213b;--mute:#56657f;--line:#d3dce9;--blue:#1f62d0;--on:#fff;--gold:#a86f00;--flame:#e0a020;--up:#0b8468;--dn:#cc3a31;color-scheme:light}
+:root[data-theme=dark]{--bg:#0f1a30;--pane:#16233d;--field:#20304f;--ink:#e7edf8;--mute:#9dadca;--line:#2b3c5e;--blue:#79aeff;--on:#0f1a30;--gold:#f2bd4b;--flame:#f2bd4b;--up:#35c49f;--dn:#ff7a6f;color-scheme:dark}
+
+/* ҮНДСЭН: дэлгэцийг бүтэн эзэлнэ */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;height:100dvh;background:var(--bg);color:var(--ink);font:14px/1.45 Onest,system-ui,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid transparent;background:none;border-radius:6px;padding:6px 10px;white-space:nowrap}
+button:hover{background:var(--field)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+input,select{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+h2,h3{margin:0;font-size:15px;font-weight:650}
+.up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
+
+/* ДЭЭД МӨР */
+#top{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--pane);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:5px;font-size:17px}
+.brand svg{width:22px;height:22px;fill:var(--blue)}.brand .flame{fill:var(--flame)}
+#symBtn{display:flex;gap:8px;align-items:baseline;background:var(--field);border-color:var(--line);max-width:270px;overflow:hidden}
+#symBtn b{font-size:15px}#symName{color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+#quote{white-space:nowrap}#quote b{font-size:15px}
+#tfs{display:flex}
+#tfs button{padding:6px 8px}
+[aria-pressed=true],#tfs [aria-current=true]{color:var(--blue);font-weight:650;background:var(--field)}
+.tools{display:flex;gap:4px;margin-left:auto;align-items:center}
+#themeBtn svg{width:16px;height:16px;fill:currentColor;display:block}
+
+/* ГУРВАН БАГАНА */
+main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;padding:6px;min-height:0}
+#draw{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;align-items:center;padding:4px 0;gap:2px;overflow:auto}
+#draw button{padding:7px}#draw svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
+#center{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);gap:6px;min-width:0;min-height:0}
+#chartWrap{position:relative;background:var(--pane);border-radius:6px;min-height:0}
+#chart{position:absolute;inset:0;z-index:0;isolation:isolate}
+#notice{position:absolute;z-index:4;left:12px;right:90px;bottom:34px;background:var(--field);border-left:3px solid var(--flame);padding:8px 12px;font-size:13px;pointer-events:none}
+#replay{position:absolute;z-index:5;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;background:var(--pane);border:1px solid var(--blue);border-radius:10px;padding:6px 8px;width:max-content;max-width:96%}
+#rpInfo{padding:0 6px;white-space:nowrap}
+#replay button{background:var(--field)}
+#replay .buy{background:var(--up);color:var(--pane)}#replay .sell{background:var(--dn);color:var(--pane)}
+
+/* ДҮНГИЙН ХЭСЭГ */
+#results{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;min-height:0}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px;overflow-x:auto;flex:none}
+.tabs button{border-radius:0;border-bottom:2px solid transparent;color:var(--mute);padding:9px 10px}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--blue);font-weight:600}
+#rbody{flex:1;overflow:auto;padding:12px 14px;min-height:0}
+.sum{display:grid;grid-template-columns:minmax(250px,1fr) minmax(280px,1.5fr);gap:18px;align-items:start}
+.verdict{font-size:21px;font-weight:650;line-height:1.25;margin:0 0 4px;letter-spacing:-.01em}
+.warn{border-left:3px solid var(--flame);padding:4px 0 4px 10px;margin:8px 0;font-size:13px}
+dl{display:grid;grid-template-columns:1fr auto;gap:0;margin:10px 0 0}
+dt,dd{margin:0;padding:4px 0;border-bottom:1px solid var(--line)}dt{color:var(--mute)}dd{text-align:right;font-weight:550}
+#eq{width:100%;height:210px;display:block;touch-action:pan-y}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:14px;height:3px;vertical-align:middle;margin-right:6px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th{color:var(--mute);font-weight:500;text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:5px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child,.l{text-align:left}
+tr[data-go]{cursor:pointer}tr[data-go]:hover{background:var(--field)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row label{display:flex;gap:6px;align-items:center}
+.heat td{text-align:center;color:var(--ink);border:1px solid var(--pane)}
+
+/* СТРАТЕГИ: дүрмийг монгол өгүүлбэр шиг уншина */
+#strat{background:var(--pane);border-radius:6px;overflow:auto;padding:12px;min-height:0}
+#strat>*+*{margin-top:12px}
+#strat select{width:100%}
+.about{color:var(--mute);margin:6px 0 0;font-size:13px}
+.group h3{display:flex;justify-content:space-between;align-items:center;font-size:16px;padding-bottom:6px;border-bottom:2px solid}
+.group.en h3{color:var(--up)}.group.ex h3{color:var(--dn)}
+.group h3 select{width:auto!important;color:var(--ink);font-size:13px;font-weight:400;padding:2px 6px}
+.rule{padding:8px 0;border-bottom:1px solid var(--line);display:grid;gap:5px;position:relative}
+.op{display:flex;gap:5px;padding-right:30px}.op select{flex:1}.op input{width:62px}
+.op.c{padding-right:0}
+.rule .del{position:absolute;right:-4px;top:7px;padding:4px 9px;color:var(--mute);font-size:17px;line-height:1.1}
+.add{color:var(--blue);padding:6px 0}
+.add:hover{background:none;text-decoration:underline}
+.nums{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nums label{font-size:13px;color:var(--mute);display:grid;gap:3px}.nums input{width:100%;color:var(--ink)}
+details summary{cursor:pointer;font-weight:600;padding:4px 0}
+.chk{display:flex;gap:8px;align-items:center;margin-top:8px}
+.main{background:var(--blue);color:var(--on);font-weight:600}
+.main:hover{background:var(--blue);filter:brightness(1.1)}
+.ghost{border-color:var(--line)}
+
+/* ЦОНХНУУД */
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--pane);color:var(--ink);padding:0;width:min(560px,94vw);max-height:min(640px,86dvh);overflow:hidden}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:rgb(10 20 45/.5)}
+.dhead{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:10px 12px}
+.dhead input{flex:1;padding:9px 12px;font-size:16px}
+.x{font-size:22px;line-height:1;padding:6px 10px}
+#symList,#indList{overflow:auto;padding:4px 0 10px;flex:1}
+.item{display:grid;grid-template-columns:76px minmax(0,1fr) auto;gap:10px;width:100%;text-align:left;border-radius:0;padding:8px 14px;align-items:baseline}
+.item span:nth-child(2){overflow:hidden;text-overflow:ellipsis}
+.item small{color:var(--mute)}
+.pad{padding:8px 14px}
+#indList{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));padding:0 10px 12px}
+#indList button{text-align:left}
+
+/* ЗАХ ЗЭЭЛИЙН ШИНЖИЛГЭЭ */
+dialog.wide{width:min(1180px,96vw);max-height:92dvh}
+#mktBody{overflow:auto;padding:0 16px 18px}
+#mktBody .sum{margin-bottom:14px}
+#mktBody th button{padding:0;color:inherit}#mktBody th button:hover{background:none;text-decoration:underline}
+#mktBody th [aria-pressed=true]{background:none;color:var(--blue)}
+#idx{width:100%;height:190px;display:block}
+
+/* УТАС */
+#mnav{display:none}
+@media (max-width:900px){
+  #top{flex-wrap:wrap;gap:6px;padding:6px 8px}
+  .brand b,#symName{display:none}
+  #symBtn{max-width:none}
+  .tools{width:100%;margin:0;overflow-x:auto}
+  #ctype{min-width:86px}
+  #tfs{margin-left:auto;overflow-x:auto}
+  main{grid-template-columns:minmax(0,1fr);padding:4px}
+  #center{display:contents}
+  #draw{grid-row:1;flex-direction:row;overflow-x:auto;padding:0 4px;height:40px}
+  main{grid-template-rows:minmax(0,1fr)}
+  /* Нэг удаад зөвхөн сонгосон хэсэг харагдана */
+  body[data-tab=chart] main{grid-template-rows:40px minmax(0,1fr)}
+  body:not([data-tab=chart]) :is(#chartWrap,#draw,#tfs,.tools),body:not([data-tab=strat]) #strat,body:not([data-tab=results]) #results{display:none}
+  #mnav{display:grid;grid-template-columns:1fr 1fr 1fr;background:var(--pane);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  #mnav button{padding:13px 4px;border-radius:0;border-top:2px solid transparent}
+  #mnav [aria-current=true]{color:var(--blue);border-color:var(--blue);font-weight:650}
+  .sum{grid-template-columns:minmax(0,1fr)}
+  input,select{font-size:16px}
+  #strat{padding:14px}
+}

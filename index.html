@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<!-- Утсан дээр зөв хэмжээгээр харагдана -->
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лаа: график ба стратегийн тест</title>
+<meta name="claude:search" content="МХБ-ийн болон гадаад хувьцааны график, стратегийн backtest, зах зээлийн шинжилгээний хэрэгсэл. Лаан график дээр зурж, дүрмээр стратеги угсарч, түүхэн ханшаар туршиж, бүх хувьцаагаар харьцуулна. Stock charting and backtesting terminal, trading simulator, TradingView-тэй төстэй.">
+<meta name="description" content="МХБ-ийн хувьцаа, крипто дээр стратегиа түүхэн датагаар үнэгүй турших">
+<!-- Хөтчийн табын жижиг дүрс: лаа -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1c3 3 3 5 0 7-3-2-3-4 0-7z' fill='%23e0a020'/%3E%3Crect x='7' y='10' width='10' height='13' rx='1.5' fill='%231f62d0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-tab="chart">
+
+<!-- ДЭЭД МӨР: хувьцаа сонгох, хугацааны нэгж, график тохиргоо -->
+<header id="top">
+  <div class="brand" title="Лаа"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="flame" d="M12 1c3 3 3 5 0 7-3-2-3-4 0-7z"/><rect x="7" y="10" width="10" height="13" rx="1.5"/></svg><b>Лаа</b></div>
+  <button id="symBtn" aria-haspopup="dialog"><b id="symCode">...</b><span id="symName"></span></button>
+  <div id="quote" aria-live="polite"></div>
+  <div id="tfs" role="group" aria-label="Нэг лааны хугацаа"></div>
+  <div class="tools">
+    <select id="ctype" aria-label="Графикийн төрөл">
+      <option value="candle_solid">Лаа</option><option value="candle_stroke">Хөндий лаа</option><option value="ohlc">Баар</option><option value="area">Шугам</option>
+    </select>
+    <button id="mktBtn" aria-haspopup="dialog">Зах зээл</button>
+    <button id="indBtn" aria-haspopup="dialog">Индикатор</button>
+    <button id="logBtn" aria-pressed="false" title="Логарифм хуваарь: урт хугацааны өсөлтийг хувиар нь харьцуулахад тохиромжтой">Лог</button>
+    <button id="repBtn">Дасгал</button>
+    <button id="shotBtn" title="Графикийг зураг болгож татах">Зураг</button>
+    <button id="themeBtn" aria-label="Өнгөний горим солих"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
+  </div>
+</header>
+
+<main>
+  <!-- ЗҮҮН: зурах хэрэгслүүд (app.js дүүргэнэ) -->
+  <nav id="draw" aria-label="Зурах хэрэгсэл"></nav>
+
+  <!-- ДУНД: график ба доорх дүн -->
+  <section id="center">
+    <div id="chartWrap">
+      <div id="chart"></div>
+      <div id="notice" hidden></div>
+      <!-- Дасгалын удирдлага: түүхийг лаа лаагаар нээж дадлага хийх -->
+      <div id="replay" hidden>
+        <button id="rpStep">Дараагийн лаа</button>
+        <button id="rpPlay">Тоглуулах</button>
+        <button id="rpBuy" class="buy">Авах</button>
+        <button id="rpSell" class="sell" disabled>Зарах</button>
+        <output id="rpInfo"></output>
+        <button id="rpEnd">Дуусгах</button>
+      </div>
+    </div>
+    <section id="results">
+      <div class="tabs" role="tablist">
+        <button role="tab" data-r="sum" aria-selected="true">Дүн</button>
+        <button role="tab" data-r="trades" aria-selected="false">Арилжаанууд</button>
+        <button role="tab" data-r="opt" aria-selected="false">Тоо тааруулах</button>
+        <button role="tab" data-r="scan" aria-selected="false">Бүх хувьцаагаар</button>
+      </div>
+      <div id="rbody"></div>
+    </section>
+  </section>
+
+  <!-- БАРУУН: стратеги бүтээгч -->
+  <aside id="strat" aria-label="Стратеги"></aside>
+</main>
+
+<!-- УТАС: доод цэс -->
+<nav id="mnav" aria-label="Үндсэн цэс">
+  <button data-t="chart" aria-current="true">График</button><button data-t="strat">Стратеги</button><button data-t="results">Дүн</button>
+</nav>
+
+<!-- Хувьцаа хайх цонх -->
+<dialog id="symDlg">
+  <div class="dhead"><input id="symQ" type="search" placeholder="Код эсвэл нэрээр хайх" autocomplete="off"><button class="x" data-close aria-label="Хаах">×</button></div>
+  <div class="tabs" id="mktTabs"><button data-m="mse" aria-selected="true">МХБ</button><button data-m="world" aria-selected="false">Гадаад</button><button data-m="crypto" aria-selected="false">Крипто live</button><button data-m="live" aria-selected="false">Шууд API</button><button data-m="csv" aria-selected="false">Миний файл</button></div>
+  <div id="symList"></div>
+</dialog>
+<!-- Индикатор сонгох цонх -->
+<dialog id="indDlg"><div class="dhead"><h2>Индикатор</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="indList"></div></dialog>
+
+<!-- Зах зээлийн нэгдсэн шинжилгээ -->
+<dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="mktBody"></div></dialog>
+
+<!-- Нэр асуух, баталгаажуулах цонх -->
+<dialog id="askDlg"><div class="pad"><h2 id="askT"></h2><input id="askIn" style="width:100%;margin-top:10px" autocomplete="off"><div class="row" style="margin:14px 0 6px;justify-content:flex-end"><button class="ghost" id="askNo">Болих</button><button class="main" id="askOk"></button></div></div></dialog>
+
+<!-- Скриптүүд дарааллаараа ачаалагдана -->
+<script src="vendor/klinecharts.min.js"></script>
+<script src="data/mse/index.js"></script>
+<script src="data/world/index.js"></script>
+<script src="js/indicators.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/strategies.js"></script>
+<script src="js/analysis.js"></script>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
