@@ -26,7 +26,7 @@
     <button id="mktBtn" aria-haspopup="dialog">Зах зээл</button>
     <button id="indBtn" aria-haspopup="dialog">Индикатор</button>
     <button id="logBtn" aria-pressed="false" title="Логарифм хуваарь: урт хугацааны өсөлтийг хувиар нь харьцуулахад тохиромжтой">Лог</button>
-    <button id="repBtn">Дасгал</button>
+    <button id="repBtn" title="Түүхийг лаа лаагаар нээж, арилжааны дадлага хийх">Replay</button>
     <button id="shotBtn" title="Графикийг зураг болгож татах">Зураг</button>
     <button id="themeBtn" aria-label="Өнгөний горим солих"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
   </div>
@@ -41,12 +41,22 @@
     <div id="chartWrap">
       <div id="chart"></div>
       <div id="notice" hidden></div>
-      <!-- Дасгалын удирдлага: түүхийг лаа лаагаар нээж дадлага хийх -->
-      <div id="replay" hidden>
+      <!-- Replay 1-р шат: эхлэх цэгээ сонгох -->
+      <div id="rpPick" class="bar" hidden>
+        <b>Эхлэх лаагаа график дээр дарна уу</b>
+        <label>эсвэл огноо <input type="date" id="rpDate"></label>
+        <button id="rpRand">Санамсаргүй цэг</button>
+        <button id="rpCancel">Болих</button>
+      </div>
+      <!-- Replay 2-р шат: удирдлага -->
+      <div id="replay" class="bar" hidden>
+        <button id="rpBack">Өмнөх</button>
         <button id="rpStep">Дараагийн лаа</button>
         <button id="rpPlay">Тоглуулах</button>
+        <select id="rpSpeed" aria-label="Хурд"><option value="1">1x</option><option value="2" selected>2x</option><option value="5">5x</option><option value="15">15x</option></select>
         <button id="rpBuy" class="buy">Авах</button>
-        <button id="rpSell" class="sell" disabled>Зарах</button>
+        <button id="rpShort" class="sell">Short</button>
+        <button id="rpSell">Хаах</button>
         <output id="rpInfo"></output>
         <button id="rpEnd">Дуусгах</button>
       </div>
@@ -78,7 +88,7 @@
   <div id="symList"></div>
 </dialog>
 <!-- Индикатор сонгох цонх -->
-<dialog id="indDlg"><div class="dhead"><h2>Индикатор</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="indList"></div></dialog>
+<dialog id="indDlg"><div class="dhead"><h2>Индикатор</h2><button class="ghost" id="indClear" style="margin-left:auto">Графикийг хоослох</button><button class="x" data-close aria-label="Хаах">×</button></div><div id="indList"></div></dialog>
 
 <!-- Зах зээлийн нэгдсэн шинжилгээ -->
 <dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="mktBody"></div></dialog>
