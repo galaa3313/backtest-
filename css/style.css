@@ -34,6 +34,9 @@ h2,h3{margin:0;font-size:15px;font-weight:650}
 .tools{display:flex;gap:4px;margin-left:auto;align-items:center}
 #themeBtn svg{width:16px;height:16px;fill:currentColor;display:block}
 
+/* Live тэмдэг: холбогдсон үед ногоон цэгтэй */
+.live{color:var(--up);font-weight:600}.live::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin:0 5px 0 4px}.live.off{color:var(--gold)}
+
 /* ГУРВАН БАГАНА */
 main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;padding:6px;min-height:0}
 #draw{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;align-items:center;padding:4px 0;gap:2px;overflow:auto}

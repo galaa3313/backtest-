@@ -1,6 +1,8 @@
 /* ДЭЛГЭЦИЙН ЛОГИК: график, стратеги бүтээгч, дүн, дасгалын горим */
 (() => {
   'use strict';
+  // МХБ-ийн дата байхгүй хувилбарт (нээлттэй репо) хоосон жагсаалт ашиглана
+  window.MSE_INDEX ||= { updated: 0, list: [] };
   // ---------- ТУСЛАХ ФУНЦУУД ----------
   const $ = id => document.getElementById(id);
   // Гаднаас орж ирсэн нэрийг HTML болгохоос өмнө аюулгүй болгоно
@@ -146,6 +148,7 @@
 
   // Сонгосон хувьцааг ачаалж бүх дэлгэцийг шинэчилнэ
   async function load() {
+    stopLive();
     const seq = ++S.seq;                                     // хурдан сольсон үед хуучин хариуг хаяна
     if (S.rp) endReplay(false);
     if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = { crypto: '1d', live: '1day' }[S.m] || 'D';
@@ -165,11 +168,26 @@
       if (seq !== S.seq) return;
       S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message); return;
     }
-    show(); renderTop(); runTest(); restoreDraw();
+    show(); renderTop(); runTest(); restoreDraw(); startLive();
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
       : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
+  }
+  // ---------- БОДИТ ЦАГИЙН КРИПТО ----------
+  let liveOff = null;                                        // холболт таслах функц
+  function stopLive() { liveOff?.(); liveOff = null; S.now = null; S.on = false; }
+  function startLive() {
+    stopLive();
+    if (S.m !== 'crypto' || S.rp || window.claude) return;
+    liveOff = Data.stream(S.sym, S.tf, (bar, closed) => {
+      const last = S.bars.at(-1); if (!last || bar.timestamp < last.timestamp) return;
+      S.now = bar; pushBar?.(bar); renderQuote();            // хаагдаагүй лаа зөвхөн зурагдана, тестэд орохгүй
+      if (closed && bar.timestamp > last.timestamp) {        // лаа хаагдмагц түүхэнд нэмж, тестийг шинэчилнэ
+        S.bars.push(bar);
+        if (S.rtab === 'sum' || S.rtab === 'trades') runTest();
+      }
+    }, on => { S.on = on; renderQuote(); });
   }
   const notice = t => { $('notice').textContent = t; $('notice').hidden = !t; };
 
@@ -272,9 +290,14 @@
   // ---------- ДЭЭД МӨР ----------
   function renderTop() {
     $('symCode').textContent = S.sym.replace('^', ''); $('symName').textContent = symName();
-    const a = S.bars.at(-1), b = S.bars.at(-2), ch = a && b ? (a.close / b.close - 1) * 100 : NaN;
-    $('quote').innerHTML = a ? `<b>${price(a.close)}</b> <span class="${cls(ch)}">${pct(ch)}</span> <span class="mute">${date(a.timestamp)}</span>` : '';
+    renderQuote();
     $('tfs').innerHTML = TFS[S.m].map(t => `<button data-tf="${t[0]}" aria-current="${t[0] === S.tf}">${t[1]}</button>`).join('');
+  }
+  // Ханшийн мөр: live бол одоогийн, эс бөгөөс сүүлийн хаагдсан лаагаар
+  function renderQuote() {
+    if (S.rp) return;
+    const live = S.now, a = live || S.bars.at(-1), b = live && S.bars.at(-1)?.timestamp < live.timestamp ? S.bars.at(-1) : S.bars.at(-2), ch = a && b ? (a.close / b.close - 1) * 100 : NaN;
+    $('quote').innerHTML = a ? `<b>${price(a.close)}</b> <span class="${cls(ch)}">${pct(ch)}</span> ${live ? `<span class="live${S.on ? '' : ' off'}">${S.on ? 'Live' : 'Холболт тасарсан'}</span>` : `<span class="mute">${date(a.timestamp)}</span>`}` : '';
   }
   $('tfs').onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; load(); } };
 
@@ -468,11 +491,11 @@
   // --- БҮХ ХУВЬЦААГААР: одоогийн стратегийг МХБ-ийн хувьцаа бүр дээр турших ---
   function renderScan() {
     const el = $('rbody');
-    el.innerHTML = `<div class="row"><button class="main" id="scanGo">${S.m === 'world' ? 'Гадаад хэрэгсэл' : 'МХБ-ийн хувьцаа'} бүр дээр турших</button><label><input type="checkbox" id="scanAll"${S.scanAll ? ' checked' : ''}> Зөвхөн хаалтын ханштайг оруулах</label></div><div id="scanOut" style="margin-top:10px">${S.scan ? '' : '<p class="mute">Одоогийн стратегиа бүх хувьцаан дээр нэг дор тестэлж, хаана ажилласан, хаана одоо дохио гарсныг харна.</p>'}</div>`;
+    el.innerHTML = `<div class="row"><button class="main" id="scanGo">${S.m === 'world' || !MSE_INDEX.list.length ? 'Гадаад хэрэгсэл' : 'МХБ-ийн хувьцаа'} бүр дээр турших</button><label><input type="checkbox" id="scanAll"${S.scanAll ? ' checked' : ''}> Зөвхөн хаалтын ханштайг оруулах</label></div><div id="scanOut" style="margin-top:10px">${S.scan ? '' : '<p class="mute">Одоогийн стратегиа бүх хувьцаан дээр нэг дор тестэлж, хаана ажилласан, хаана одоо дохио гарсныг харна.</p>'}</div>`;
     if (S.scan) drawScan();
   }
   async function runScan() {
-    const wm = S.m === 'world', I = wm ? WORLD_INDEX : MSE_INDEX; S.scanM = wm ? 'world' : 'mse';
+    const wm = S.m === 'world' || !MSE_INDEX.list.length, I = wm ? WORLD_INDEX : MSE_INDEX; S.scanM = wm ? 'world' : 'mse';
     S.scanAll = $('scanAll').checked; const list = I.list.filter(x => (x.full || S.scanAll) && x.k !== 'index'), rows = [];
     $('scanGo').disabled = true;
     // Тухайн зах зээлийн тохиргоо. Хуучин түүхийг оруулах эсэхийг мөн эндээс авна
@@ -506,6 +529,7 @@
   // ---------- ДАСГАЛЫН ГОРИМ (bar replay) ----------
   function startReplay() {
     if (S.bars.length < 60) return notice('Дасгал хийхэд дор хаяж 60 лаа хэрэгтэй.');
+    stopLive();                                              // дасгалын үед одоогийн ханш орж ирэхгүй
     clearStrat();
     // Санамсаргүй цэгээс эхлүүлнэ: юу болохыг мэдэхгүй байх нь дасгалын гол утга
     const n = S.bars.length, k = Math.floor(n * (.3 + Math.random() * .5));
@@ -536,7 +560,7 @@
   }
   function endReplay(redraw = true) {
     rpStop(); S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' });
-    if (redraw) { notice(''); show(); renderTop(); runTest(); }
+    if (redraw) { notice(''); show(); renderTop(); runTest(); startLive(); }
   }
   $('repBtn').onclick = () => S.rp ? endReplay() : startReplay();
   $('rpEnd').onclick = () => endReplay();
@@ -661,7 +685,12 @@
   // Хадгалсан горим байхгүй бол төхөөрөмжийн тохиргоог дагана
   document.documentElement.dataset.theme = store.get('theme', document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
   // Хадгалсан хувьцаа жагсаалтаас алга болсон бол АПУ-г нээнэ
-  if (!TFS[S.m] || (INDEX[S.m] && !meta())) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
+  if (!TFS[S.m] || (INDEX[S.m] && !meta())) {
+    if (MSE_INDEX.list.length) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
+    else { S.m = 'crypto'; S.sym = 'BTCUSDT'; S.tf = '1d'; }  // МХБ-гүй хувилбар Bitcoin-оос эхэлнэ
+  }
+  // МХБ-ийн дата байхгүй бол холбогдох товчнуудыг нууна
+  if (!MSE_INDEX.list.length) document.querySelectorAll('#mktTabs [data-m=mse],#mktBtn').forEach(b => { b.hidden = true; });
   paint();
   for (const n in S.inds) if (S.inds[n]) setInd(n, 1);
   renderStrat(); load();
