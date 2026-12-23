@@ -168,7 +168,7 @@
     show(); renderTop(); runTest(); restoreDraw();
     // Датаны чанарын анхааруулга
     const m = meta();
-    notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй).'
+    notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
       : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
   }
   const notice = t => { $('notice').textContent = t; $('notice').hidden = !t; };
@@ -554,7 +554,7 @@
       const u = String(MSE_INDEX.updated);
       el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: open.mse.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t}-р ангилал, ${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
     } else if (mkt === 'world') {
-      const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть' }, u = String(WORLD_INDEX.updated);
+      const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть, хий' }, u = String(WORLD_INDEX.updated);
       let prev = ''; // шинэ бүлэг эхлэхэд гарчиг тавина
       el.innerHTML = `<p class="pad mute" style="margin:0">Өдрийн ханш, ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл</p>` + (WORLD_INDEX.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s.replace('^', ''))}</b><span>${esc(x.n)}</span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>') + (WORLD_INDEX.list.some(x => x.k === 'stock') ? '' : '<p class="pad mute">АНУ-ын хувьцааг "Шууд API", криптог "Крипто live" табаас нээнэ.</p>') + ('<p class="pad mute">Жагсаалтад байхгүй хэрэгслийг "Шууд API" эсвэл "Миний файл"-аар нээнэ.</p>');
     } else if (mkt === 'live') {
@@ -564,15 +564,20 @@
       el.innerHTML = window.claude ? '<p class="pad">Claude доторх хувилбарт гаднын API хаалттай. Татаж авсан Лаа программд ажиллана.</p>' : `<div class="pad"><label>Twelve Data түлхүүр<input id="tdKey" type="password" autocomplete="off" style="width:100%;margin-top:4px" value="${esc(store.get('tdkey', ''))}"></label><p class="about">twelvedata.com дээр үнэгүй бүртгүүлээд авна. Өдөрт 800 хүсэлт. Түлхүүр зөвхөн энэ хөтөчид хадгалагдана.</p></div>` + L.map(x => `<button class="item" data-s="${x[0]}"><b style="grid-column:1/3">${x[0]}</b><span class="mute">${x[1]}</span></button>`).join('') + (own ? `<button class="item" data-s="${esc(q)}"><b style="grid-column:1/4">${esc(q)}-г нээх</b></button>` : '');
       if ($('tdKey')) $('tdKey').oninput = e => store.set('tdkey', e.target.value.trim());
     } else if (mkt === 'crypto') {
-      const L = Data.CRYPTO.filter(x => hit(...x)), own = /^[A-Z0-9]{5,20}$/.test(q) && !L.some(x => x[0] === q);
-      el.innerHTML = L.map(x => `<button class="item" data-s="${x[0]}"><b style="grid-column:1/3">${x[0]}</b><span class="mute">${x[1]}</span></button>`).join('') + (own ? `<button class="item" data-s="${q}"><b style="grid-column:1/4">${q} хослолыг Binance-ээс нээх</b></button>` : '') + '<p class="pad mute">Жагсаалтад байхгүй хослолыг бүтэн нэрээр нь бичнэ үү. Жишээ нь ARBUSDT</p>';
+      // Эхлээд бэлэн жагсаалт, холбогдмогц Binance-ийн бүх хослолоор солино
+      if (!S.pairs && !window.claude) Data.pairs().then(p => { if (p.length) { S.pairs = p; if (mkt === 'crypto' && $('symDlg').open) renderList(); } });
+      const L = (S.pairs || Data.CRYPTO).filter(x => hit(x[0], x[1])).slice(0, 600), own = /^[A-Z0-9]{5,20}$/.test(q) && !L.some(x => x[0] === q);
+      el.innerHTML = (S.pairs ? `<p class="pad mute" style="margin:0">Binance дээрх ${S.pairs.length} хослол, 24 цагийн арилжааны дүнгээр</p>` : '') + L.map(x => `<button class="item" data-s="${esc(x[0])}"><b style="grid-column:1/3">${esc(x[0])}</b><span style="text-align:right">${x.length > 2 ? `${price(x[2])}<br><small class="${cls(x[3])}">${pct(x[3])}</small>` : esc(x[1])}</span></button>`).join('') + (own ? `<button class="item" data-s="${q}"><b style="grid-column:1/4">${q} хослолыг Binance-ээс нээх</b></button>` : '') + '<p class="pad mute">Жагсаалтад байхгүй хослолыг бүтэн нэрээр нь бичнэ үү. Жишээ нь ARBUSDT</p>';
     } else {
       const names = await Data.files.list().catch(() => []);
-      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">CSV файл оруулах<input type="file" id="csvIn" accept=".csv,.txt" hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
+      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">CSV файл оруулах<input type="file" id="csvIn" accept=".csv,.txt" multiple hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
         + names.filter(n => hit(n)).map(n => `<div class="row" style="flex-wrap:nowrap"><button class="item" data-s="${esc(n)}"><b style="grid-column:1/4">${esc(n)}</b></button><button data-rm="${esc(n)}" aria-label="Файл устгах">×</button></div>`).join('');
       $('csvIn').onchange = async e => {
-        const f = e.target.files[0]; if (!f) return;
-        try { const bars = Data.parseCSV(await f.text()), n = f.name.replace(/\.[^.]+$/, '').slice(0, 40); await Data.files.put(n, bars); pick('csv', n); } catch (x) { $('csvErr').textContent = x.message; }
+// Олон файлыг нэг дор оруулж болно. Алдаатай файл бусдыг нь зогсоохгүй
+        const bad = []; let last = '';
+        for (const f of e.target.files) try { const bars = Data.parseCSV(await f.text()), n = f.name.replace(/\.[^.]+$/, '').slice(0, 40); await Data.files.put(n, bars); last = n; } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+        if (last && !bad.length) return pick('csv', last);
+        await renderList(); $('csvErr').textContent = bad.join(' ');
       };
     }
   }
@@ -601,7 +606,7 @@
     const list = rows.filter(r => r.liq >= MK.liq).sort((a, b) => (isNaN(a[MK.key]) ? 1 : isNaN(b[MK.key]) ? -1 : b[MK.key] - a[MK.key]));
     const cell = (r, k) => k === 'close' ? price(r.close) : k === 'value' ? short(r.value) : k === 'surge' ? (isNaN(r.surge) ? '–' : num(r.surge, 1) + 'x') : k === 'traded' || k === 'vol' ? num(r[k], 0) + '%' : k === 'dd' ? '-' + num(r.dd, 0) + '%' : `<span class="${cls(r[k])}">${pct(r[k])}</span>`;
     const row = (k, v) => `<dt>${k}</dt><dd>${v}</dd>`;
-    $('mktBody').innerHTML = `${old > 5 ? `<p class="warn">Дата ${d}-нд дууссан. Биржээс зөвшөөрөл авсны дараа шинэчлэгдэнэ.</p>` : ''}
+    $('mktBody').innerHTML = `${old > 5 ? `<p class="warn">Дата ${d}-нд дууссан. Шинэчлэгчийг ажиллуулж нөхнө үү.</p>` : ''}
       <div class="sum"><div><p class="verdict">Идэвхтэй ${s.active} хувьцаанаас ${s.liquid} нь л чөлөөтэй авч, зарах хэмжээний арилжаатай</p>
       <dl>${row('Голч өгөөж, 1 сар', pct(s.m1))}${row('Голч өгөөж, оны эхнээс', pct(s.ytd))}${row('Голч өгөөж, 1 жил', pct(s.y1))}${row('50 өдрийн дунджаас дээш', num(s.up50, 0) + '%')}${row('200 өдрийн дунджаас дээш', num(s.up200, 0) + '%')}${row('Жилийн дээддээ ойр (5%)', s.nearHi)}${row('Жилийн доодод ойр (5%)', s.nearLo)}${row('Эхний 5 хувьцааны дүнд эзлэх хувь', num(s.top5, 0) + '%')}</dl></div>
       <div><canvas id="idx"></canvas><p class="about">Хөрвөх чадвартай ${s.liquid} хувьцааны жигд жинтэй индекс, 1 жил, эхлэл = 100. Одоо идэвхтэй хувьцаанаас бүрдсэн тул өнгөрсөн өгөөж бодит байдлаас сайхан харагдана. ${d} хүртэл. Ногдол ашиг ороогүй.</p></div></div>

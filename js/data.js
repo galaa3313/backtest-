@@ -23,10 +23,11 @@ const Data = (() => {
     return MSE_DATA[sym].rows.map(r => ({ timestamp: day(r[0]), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] }));
   }
 
-  // Гадаад зах зээлийн багцалсан өдрийн дата (бүгд нэг файлд, анх хэрэг болоход ачаална)
-  let worldJob = null;
+  // Гадаад зах зээлийн багцалсан өдрийн дата. Файл бүрийг анх хэрэг болоход нь нэг удаа ачаална
+  const worldJob = {};
   async function world(sym) {
-    if (!window.WORLD_DATA) await (worldJob ||= loadScript('data/world/all.js'));
+    const f = WORLD_INDEX.list.find(x => x.s === sym).f;       // энэ хэрэгсэл аль файлд байгааг жагсаалтаас олно
+    if (!window.WORLD_DATA?.[sym]) await (worldJob[f] ||= loadScript(`data/world/${f}.js`));
     // Богино мөр [огноо, хаалт] бол дөрвөн үнийг хаалтаар дүүргэнэ
     return WORLD_DATA[sym].map(r => r.length === 2 ? { timestamp: day(r[0]), open: r[1], high: r[1], low: r[1], close: r[1], volume: null } : { timestamp: day(r[0]), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] });
   }
@@ -72,6 +73,18 @@ const Data = (() => {
     // Хаагдаагүй байгаа сүүлийн лааг хасна: дохио нь эцсийнх биш
     return all.filter(r => r[6] < Date.now()).map(r => ({ timestamp: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
   }
+
+  // Binance дээрх бүх USDT хослолын жагсаалтыг арилжааны дүнгээр нь эрэмбэлж авна
+  let pairsJob = null;
+  const pairs = () => pairsJob ||= (async () => {
+    for (const h of HOSTS) try {
+      const r = await fetch(h + '/api/v3/ticker/24hr?type=MINI'); if (!r.ok) continue;
+      return (await r.json()).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && +x.quoteVolume > 0)
+        .sort((a, b) => b.quoteVolume - a.quoteVolume)
+        .map(x => [x.symbol, x.symbol.slice(0, -4), +x.lastPrice, (x.lastPrice / x.openPrice - 1) * 100]);
+    } catch { /* дараагийн хаягийг оролдоно */ }
+    pairsJob = null; return [];                                // амжилтгүй бол дараа дахин оролдох боломж үлдээнэ
+  })();
 
   // CSV текстийг задална. MT4/MT5, Yahoo, Investing зэрэг түгээмэл хэлбэрүүдийг таньдаг
   function parseCSV(text) {
@@ -147,5 +160,5 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, live, crypto, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, live, crypto, pairs, parseCSV, group, files, day };
 })();

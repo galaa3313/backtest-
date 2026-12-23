@@ -18,11 +18,11 @@
 
 ## Гадаад зах зээл
 
-- **Гадаад** таб: 8 валют, нефть. Өдөрт нэг ханш, 2005 оноос. GitHub дээр өдөр бүр шинэчлэгдэнэ.
-- **Крипто live** таб: Binance API, 5 минутаас эхлээд. Түлхүүр хэрэггүй.
+- **Гадаад** таб: 21 валют, нефть, байгалийн хий. Өдөрт нэг ханш, 2005 оноос. GitHub дээр өдөр бүр шинэчлэгдэнэ.
+- **Крипто live** таб: Binance-ийн бүх USDT хослол, 5 минутаас эхлээд. Түлхүүр хэрэггүй.
 - **Шууд API** таб: АНУ-ын хувьцаа, ETF, валют. [twelvedata.com](https://twelvedata.com)-ийн үнэгүй түлхүүрээ програмд оруулна. Түлхүүрээ кодод бичиж болохгүй. Үнэгүй багц нь хувийн хэрэглээнд зориулагдсан.
 
-Эх сурвалж: [exchange-rates](https://github.com/datasets/exchange-rates), [oil-prices](https://github.com/datasets/oil-prices). `update_world.py`-г `--public`-гүй ажиллуулбал Yahoo Finance-ийн хувьцааны дата нэмэгддэг. Тэр дата хувийн судалгаанд зориулагдсан тул нээлттэй репод бүү оруулаарай.
+Эх сурвалж: [exchange-rates](https://github.com/datasets/exchange-rates), [oil-prices](https://github.com/datasets/oil-prices), [natural-gas](https://github.com/datasets/natural-gas). `update_world.py`-г `--public`-гүй ажиллуулбал Yahoo Finance-ийн хувьцааны дата нэмэгддэг. Тэр дата хувийн судалгаанд зориулагдсан тул нээлттэй репод бүү оруулаарай.
 
 ## Тест хэрхэн тооцдог вэ
 
