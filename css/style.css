@@ -50,6 +50,7 @@ main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;
 .bar button{background:var(--field)}
 .bar .buy{background:var(--up);color:var(--pane)}.bar .sell{background:var(--dn);color:var(--pane)}
 
+#rpSeek{flex:1 1 100%;min-width:200px;padding:0;accent-color:var(--blue)}
 .picking #chart{outline:2px solid var(--blue);outline-offset:-2px;border-radius:6px}
 
 /* ДҮНГИЙН ХЭСЭГ */

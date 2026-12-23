@@ -50,8 +50,10 @@
       </div>
       <!-- Replay 2-р шат: удирдлага -->
       <div id="replay" class="bar" hidden>
-        <button id="rpBack">Өмнөх</button>
-        <button id="rpStep">Дараагийн лаа</button>
+        <input type="range" id="rpSeek" aria-label="Түүхийн байрлал" title="Чирж түүхийн аль ч хэсэгт очно">
+        <button id="rpRev">Ухраах</button>
+        <button id="rpBack" aria-label="Өмнөх лаа" title="Өмнөх лаа">−1</button>
+        <button id="rpStep" aria-label="Дараагийн лаа" title="Дараагийн лаа">+1</button>
         <button id="rpPlay">Тоглуулах</button>
         <select id="rpSpeed" aria-label="Хурд"><option value="1">1x</option><option value="2" selected>2x</option><option value="5">5x</option><option value="15">15x</option></select>
         <button id="rpBuy" class="buy">Авах</button>

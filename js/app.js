@@ -545,7 +545,9 @@
   function startReplay(k) {
     pickReplay(false); stopLive();                           // дасгалын үед одоогийн ханш орж ирэхгүй
     k = Math.max(30, Math.min(S.bars.length - 1, k));
-    S.rp = { k, k0: k, cash: cfg().cap, qty: 0, id: 0, log: [], t: null };
+    // ev = хийсэн үйлдлүүд, max = хамгийн хол нээж үзсэн лаа
+    S.rp = { k, k0: k, id: 0, ev: [], max: k }; rpBuild();
+    $('rpSeek').max = S.bars.length; $('rpSeek').min = Math.min(30, k);
     chart.removeIndicator({ name: 'TRADES' });               // ирээдүйн арилжааны тэмдгийг нууна
     $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
     $('rpShort').hidden = S.m === 'mse';                     // МХБ-д зөвхөн авах тал
@@ -557,40 +559,58 @@
     const open = r.t ? (b.close / r.t.px - 1) * r.t.dir * 100 : 0;
     $('rpInfo').innerHTML = `${date(b.timestamp)} <b class="${cls(p)}">${pct(p)}</b> <span class="mute">${r.t ? `${r.t.dir > 0 ? 'авсан' : 'short'} <span class="${cls(open)}">${pct(open)}</span>` : 'позицгүй'}, хадгалсан ${pct(h)}</span>`;
     $('rpBuy').disabled = $('rpShort').disabled = !!r.t; $('rpSell').disabled = !r.t;
-    // Арилжаа хийсэн лаанаас цааш буцаахгүй: эс бөгөөс ирээдүйг хараад засаж болно
-    $('rpBack').disabled = r.k <= Math.max(r.k0, r.lastK || 0);
+    $('rpBack').disabled = $('rpRev').disabled = r.k <= +$('rpSeek').min; $('rpSeek').value = r.k;
     renderReplay();
   }
   // Нэг лаа урагшилна
   function rpStep() {
     const r = S.rp; if (!r) return;
     if (r.k >= S.bars.length) { rpStop(); return notice('Түүх дууслаа. Доорх дүнгээ хараад "Дуусгах" дарна уу.'); }
-    pushBar?.(S.bars[r.k++]); rpInfo();
+    pushBar?.(S.bars[r.k++]); r.max = Math.max(r.max, r.k); rpInfo();
   }
-  // Нэг лаа ухарна
-  function rpBack() { rpStop(); S.rp.k--; chart.resetData(); rpInfo(); }
-  const rpStop = () => { if (S.rp) { clearInterval(S.rp.id); S.rp.id = 0; } $('rpPlay').textContent = 'Тоглуулах'; };
-  const rpPlay = () => { rpStop(); S.rp.id = setInterval(rpStep, 1000 / $('rpSpeed').value); $('rpPlay').textContent = 'Зогсоох'; };
-  const rpMark = (text, b) => chart.createOverlay({ name: 'simpleAnnotation', groupId: 'rp', lock: true, extendData: text, points: [{ timestamp: b.timestamp, value: b.high }] });
-  // Позиц нээх: dir=1 авах, -1 short. Одоогийн лааны хаалтаар, шимтгэл ба зөрүүтэй
-  function rpOpen(dir) {
-    const r = S.rp, b = S.bars[r.k - 1], c = cfg(), f = c.fee / 100, px = b.close * (1 + dir * c.slip / 100);
-    let q = r.cash * c.pos / 100 / (px * (1 + f)); if (c.int) q = Math.floor(q);
-    if (!(q > 0)) return notice('Мөнгө нэг ширхэг авахад хүрэлцэхгүй байна. "Эхний мөнгө"-ө нэмнэ үү.');
-    r.cash -= dir * q * px + q * px * f; r.qty = dir * q; r.lastK = r.k;
-    r.t = { dir, px, q, i: r.k - 1, cost: q * px * f }; rpMark(dir > 0 ? 'Авав' : 'Short', b); rpInfo();
+  // Дурын лаа руу үсэрнэ. Ухрахад тэр цэгээс хойш хийсэн арилжаа цуцлагдана
+  function rpGo(k) {
+    const r = S.rp; r.k = Math.max(+$('rpSeek').min, Math.min(S.bars.length, k)); r.max = Math.max(r.max, r.k);
+    r.k0 = Math.min(r.k0, r.k);                              // эхлэлээс цааш ухарвал эхлэл өөрөө зөөгдөнө
+    const n = r.ev.length; r.ev = r.ev.filter(e => e.k <= r.k);
+    if (r.ev.length < n) { rpBuild(); chart.removeOverlay({ groupId: 'rp' }); for (const e of r.ev) rpMark(e); }
+    chart.resetData(); rpInfo();
   }
-  // Позиц хаах
-  function rpClose() {
-    const r = S.rp, t = r.t, b = S.bars[r.k - 1], c = cfg(), px = b.close * (1 - t.dir * c.slip / 100), fee = t.q * px * c.fee / 100;
-    r.cash += t.dir * t.q * px - fee; r.qty = 0; r.t = null; r.lastK = r.k;
-    const pnl = t.dir * (px - t.px) * t.q - t.cost - fee;
-    r.log.push({ ...t, j: r.k - 1, xpx: px, pnl, pct: pnl / (t.px * t.q) * 100 }); rpMark('Хаав', b); rpInfo();
+  const rpBack = () => { rpStop(); rpGo(S.rp.k - 1); };
+  const rpStop = () => { if (S.rp) { clearInterval(S.rp.id); S.rp.id = 0; } $('rpPlay').textContent = 'Тоглуулах'; $('rpRev').textContent = 'Ухраах'; };
+  // Тоглуулах: dir=1 урагш, -1 хойш
+  function rpPlay(dir) {
+    rpStop(); const r = S.rp; r.dir = dir; $(dir > 0 ? 'rpPlay' : 'rpRev').textContent = 'Зогсоох';
+    r.id = setInterval(() => { if (dir > 0) return rpStep(); if (r.k <= +$('rpSeek').min) return rpStop(); rpGo(r.k - 1); }, 1000 / $('rpSpeed').value);
+  }
+  // Үйлдлийг график дээр тэмдэглэнэ
+  const rpMark = e => { const b = S.bars[e.k - 1]; chart.createOverlay({ name: 'simpleAnnotation', groupId: 'rp', lock: true, extendData: e.dir > 0 ? 'Авав' : e.dir < 0 ? 'Short' : 'Хаав', points: [{ timestamp: b.timestamp, value: b.high }] }); };
+  // Мөнгө, позицыг үйлдлүүдээс дахин бодно: ухраахад ч дүн үргэлж зөв байна
+  function rpBuild() {
+    const r = S.rp, c = cfg(), f = c.fee / 100; Object.assign(r, { cash: c.cap, qty: 0, t: null, log: [] });
+    for (const e of r.ev) {
+      const close = S.bars[e.k - 1].close;
+      if (e.dir) {                                           // нээх: лааны хаалтаар, шимтгэл ба зөрүүтэй
+        const px = close * (1 + e.dir * c.slip / 100); let q = r.cash * c.pos / 100 / (px * (1 + f)); if (c.int) q = Math.floor(q);
+        if (!(q > 0)) return false;
+        r.cash -= e.dir * q * px + q * px * f; r.qty = e.dir * q; r.t = { dir: e.dir, px, q, i: e.k - 1, cost: q * px * f, seen: e.seen };
+      } else {                                               // хаах
+        const t = r.t, px = close * (1 - t.dir * c.slip / 100), fee = t.q * px * f, pnl = t.dir * (px - t.px) * t.q - t.cost - fee;
+        r.cash += t.dir * t.q * px - fee; r.qty = 0; r.t = null; r.log.push({ ...t, j: e.k - 1, xpx: px, pnl, pct: pnl / (t.px * t.q) * 100 });
+      }
+    }
+    return true;
+  }
+  // Шинэ үйлдэл: dir=1 авах, -1 short, 0 хаах. seen = өмнө нь нээж үзсэн хэсэгт хийсэн
+  function rpAct(dir) {
+    const r = S.rp, e = { k: r.k, dir, seen: r.k < r.max }; r.ev.push(e);
+    if (!rpBuild()) { r.ev.pop(); rpBuild(); return notice('Мөнгө нэг ширхэг авахад хүрэлцэхгүй байна. "Эхний мөнгө"-ө нэмнэ үү.'); }
+    rpMark(e); rpInfo();
   }
   // Доорх хэсэгт дасгалын дүн, арилжааны жагсаалт
   function renderReplay() {
-    const L = S.rp.log, win = L.filter(t => t.pnl > 0).length, sum = L.reduce((a, t) => a + t.pnl, 0), cur = cfg().cur;
-    $('rbody').innerHTML = `<p style="margin-top:0"><b>Replay:</b> ${L.length ? `${L.length} арилжаа, ${num(win / L.length * 100, 0)}% нь ашигтай, нийт <b class="${cls(sum)}">${num(sum, 0)}${cur}</b>` : 'Лаагаа урагшлуулж, авах эсвэл зарах цэгээ сонгоорой. Гарын товч: баруун сум = дараагийн лаа, Space = тоглуулах.'}</p>`
+    const L = S.rp.log, seen = L.filter(t => t.seen).length, win = L.filter(t => t.pnl > 0).length, sum = L.reduce((a, t) => a + t.pnl, 0), cur = cfg().cur;
+    $('rbody').innerHTML = `<p style="margin-top:0"><b>Replay:</b> ${L.length ? `${L.length} арилжаа, ${num(win / L.length * 100, 0)}% нь ашигтай, нийт <b class="${cls(sum)}">${num(sum, 0)}${cur}</b>${seen ? `. Үүнээс ${seen}-г өмнө нь үзсэн хэсэгт нээсэн тул дүнд бүү тооц.` : ''}` : 'Лаагаа урагшлуулж, авах эсвэл зарах цэгээ сонгоорой. Гарын товч: сум = урагш, хойш нэг лаа, Space = тоглуулах.'}</p>`
       + (L.length ? `<div class="scroll"><table><thead><tr><th>Нээсэн</th><th>Ханш</th><th class="l">Хаасан</th><th>Ханш</th><th>Ашиг ${cur}</th><th>%</th></tr></thead><tbody>${[...L].reverse().map(t => `<tr><td>${date(S.bars[t.i].timestamp)}${t.dir < 0 ? ' short' : ''}</td><td>${price(t.px)}</td><td class="l">${date(S.bars[t.j].timestamp)}</td><td>${price(t.xpx)}</td><td class="${cls(t.pnl)}">${num(t.pnl, 0)}</td><td class="${cls(t.pct)}">${pct(t.pct)}</td></tr>`).join('')}</tbody></table></div>` : '');
   }
   function endReplay(redraw = true) {
@@ -612,9 +632,13 @@
   }, true);
   $('rpEnd').onclick = () => endReplay();
   $('rpStep').onclick = rpStep; $('rpBack').onclick = rpBack;
-  $('rpBuy').onclick = () => rpOpen(1); $('rpShort').onclick = () => rpOpen(-1); $('rpSell').onclick = rpClose;
-  $('rpPlay').onclick = () => S.rp.id ? rpStop() : rpPlay();
-  $('rpSpeed').onchange = () => { if (S.rp?.id) rpPlay(); }; // явж байхад хурд солино
+  $('rpBuy').onclick = () => rpAct(1); $('rpShort').onclick = () => rpAct(-1); $('rpSell').onclick = () => rpAct(0);
+  // Ижил товчийг дахин дарвал зогсоно, нөгөөг нь дарвал чиглэл солигдоно
+  $('rpPlay').onclick = () => S.rp.id && S.rp.dir > 0 ? rpStop() : rpPlay(1);
+  $('rpRev').onclick = () => S.rp.id && S.rp.dir < 0 ? rpStop() : rpPlay(-1);
+  // Гүйлгэгчийг чирэхэд тэр лаа руу очно
+  $('rpSeek').oninput = e => { rpStop(); rpGo(+e.target.value); };
+  $('rpSpeed').onchange = () => { if (S.rp?.id) rpPlay(S.rp.dir); }; // явж байхад хурд солино
 
   // ---------- ХУВЬЦАА ХАЙХ ЦОНХ ----------
   let mkt = S.m;
@@ -737,6 +761,7 @@
   addEventListener('keydown', e => {
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
     if (S.rp && e.key === 'ArrowRight') { e.preventDefault(); rpStep(); }
+    if (S.rp && e.key === 'ArrowLeft') { e.preventDefault(); rpBack(); }
     if (S.rp && e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('rpPlay').click(); }
     if (S.pick && e.key === 'Escape') pickReplay(false);
     if (e.key === 'Delete' && S.sel) { chart.removeOverlay({ id: S.sel }); S.sel = null; }
