@@ -45,7 +45,10 @@ def get(url):
                 if r.headers.get("Content-Encoding") == "gzip":
                     body = gzip.decompress(body)
                 return body.decode("utf-8")
-        except Exception:
+        except Exception as e:
+            # 403 = сайт энэ серверт хандахыг хориглосон. Дахин оролдох нь утгагүй
+            if getattr(e, "code", 0) == 403:
+                raise
             # Гурав дахь удаадаа ч болохгүй бол алдааг дээш дамжуулна
             if attempt == 2:
                 raise

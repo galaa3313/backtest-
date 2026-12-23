@@ -15,5 +15,11 @@ if not defined PY (
 if "%~1"=="auto" (%PY% tools\update_mse.py --auto) else (%PY% tools\update_mse.py)
 if errorlevel 1 goto end
 %PY% tools\build_single.py
+rem Git-eer tatsan havtas bol shine datag GitHub ruu ilgeene
+if exist .git (
+  git add data
+  git diff --cached --quiet || git commit -m "MSE data"
+  git pull --rebase -q && git push
+)
 :end
 if not "%~1"=="auto" pause

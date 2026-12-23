@@ -1,0 +1,23 @@
+# Валют, нефтийн ханшийг ажлын өдөр бүр шинэчилнэ. МХБ-ийн сайт GitHub-ийн серверийг хаадаг (403) тул
+# МХБ-ийн датаг өөрийн компьютерээс 1-shinechleh.bat-аар шинэчилнэ
+name: World data
+on:
+  schedule:
+    - cron: "47 13 * * 1-5"  # Улаанбаатарын цагаар 21:47
+  workflow_dispatch:          # Actions цэснээс гараар ажиллуулах товч
+permissions:
+  contents: write             # шинэ датаг репо руу бичих эрх
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4        # репог татна
+      - uses: actions/setup-python@v5    # Python суулгана
+        with: { python-version: "3.12" }
+      - run: python tools/update_world.py --public   # гадаад зах зээл
+      - run: |                           # өөрчлөлт байвал хадгална
+          git config user.name "data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "World data" && git pull --rebase -q && git push)
