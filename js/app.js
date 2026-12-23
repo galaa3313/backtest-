@@ -15,7 +15,8 @@
   // Тоог мянгатын таслалтай, тохирох нарийвчлалтай бичнэ
   const num = (v, d) => v == null || isNaN(v) ? '–' : v === Infinity ? '∞' : v.toLocaleString('en-US', { minimumFractionDigits: d ?? 0, maximumFractionDigits: d ?? 2 });
   const price = v => num(v, digits(v));
-  const digits = v => v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
+  // MT5 хэрэгсэлд брокерын орон (EURUSD = 5), бусдад үнийн хэмжээгээр
+  const digits = v => S.m === 'mt5' && meta()?.d != null ? meta().d : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
   // Хувийг тэмдэгтэй нь бичнэ: +12.3%
   const pct = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, Math.abs(v) >= 1000 ? 0 : 1) + '%';
   const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
@@ -40,6 +41,7 @@
   const TFS = {
     mse: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     world: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
+    mt5: [['15m', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     live: [['15min', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1day', 'Өдөр', 'day', 1], ['1week', '7 хон', 'week', 1]],
     csv: [['D', 'Файлаар', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     crypto: [['5m', '5м', 'minute', 5], ['15m', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1d', 'Өдөр', 'day', 1], ['1w', '7 хон', 'week', 1]],
@@ -49,6 +51,7 @@
     mse: { cap: 10000000, pos: 100, fee: 0.5, slip: 0.3, volcap: 20, int: 1, short: 0, cur: '₮' },
     crypto: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
     world: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
+    mt5: { cap: 10000, pos: 100, fee: 0.005, slip: 0.005, volcap: 0, int: 0, short: 0, cur: '$' },
     live: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
     csv: { cap: 10000, pos: 100, fee: 0.05, slip: 0.02, volcap: 0, int: 0, short: 0, cur: '' },
   };
@@ -60,9 +63,9 @@
     cfg: {}, from: '', to: '', seq: 0, sel: null,
   };
   const cfg = () => S.cfg[S.m] ||= { ...CFG[S.m], ...store.get('cfg.' + S.m, {}) };
-  const isIntraday = () => S.m === 'crypto' ? /[mh]$/.test(S.tf) : S.m === 'live' ? /min|h$/.test(S.tf) : S.m === 'csv' && S.tf === 'D' && S.bars.length > 1 && S.bars[1].timestamp - S.bars[0].timestamp < 72e6;
+  const isIntraday = () => S.m === 'crypto' || S.m === 'mt5' ? /[mh]$/.test(S.tf) : S.m === 'live' ? /min|h$/.test(S.tf) : S.m === 'csv' && S.tf === 'D' && S.bars.length > 1 && S.bars[1].timestamp - S.bars[0].timestamp < 72e6;
   // Багцалсан жагсаалттай зах зээл: МХБ ба гадаад
-  const INDEX = { mse: MSE_INDEX, world: WORLD_INDEX };
+  const INDEX = { mse: MSE_INDEX, world: WORLD_INDEX, mt5: window.MT5_INDEX || { updated: 0, list: [] } };
   const meta = () => INDEX[S.m]?.list.find(x => x.s === S.sym);
   const symName = () => INDEX[S.m] ? meta()?.n || '' : S.m === 'live' ? 'Twelve Data' : S.m === 'crypto' ? Data.CRYPTO.find(x => x[0] === S.sym)?.[1] || 'Binance' : 'Миний файл';
 
@@ -168,6 +171,7 @@
       let bars;
       if (S.m === 'mse') bars = Data.group(await Data.mse(S.sym), S.tf);
       else if (S.m === 'world') bars = Data.group(await Data.world(S.sym), S.tf);
+      else if (S.m === 'mt5') bars = await Data.mt5(S.sym, S.tf);
       else if (S.m === 'live') bars = await Data.live(S.sym, S.tf, store.get('tdkey', ''));
       else if (S.m === 'crypto') bars = await Data.crypto(S.sym, S.tf);
       else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
@@ -517,18 +521,18 @@
   // --- БҮХ ХУВЬЦААГААР: одоогийн стратегийг МХБ-ийн хувьцаа бүр дээр турших ---
   function renderScan() {
     const el = $('rbody');
-    el.innerHTML = `<div class="row"><button class="main" id="scanGo">${S.m === 'world' || !MSE_INDEX.list.length ? 'Гадаад хэрэгсэл' : 'МХБ-ийн хувьцаа'} бүр дээр турших</button><label><input type="checkbox" id="scanAll"${S.scanAll ? ' checked' : ''}> Зөвхөн хаалтын ханштайг оруулах</label></div><div id="scanOut" style="margin-top:10px">${S.scan ? '' : '<p class="mute">Одоогийн стратегиа бүх хувьцаан дээр нэг дор тестэлж, хаана ажилласан, хаана одоо дохио гарсныг харна.</p>'}</div>`;
+    el.innerHTML = `<div class="row"><button class="main" id="scanGo">${S.m === 'mt5' ? 'MT5 хэрэгсэл' : S.m === 'world' || !MSE_INDEX.list.length ? 'Гадаад хэрэгсэл' : 'МХБ-ийн хувьцаа'} бүр дээр турших</button><label><input type="checkbox" id="scanAll"${S.scanAll ? ' checked' : ''}> Зөвхөн хаалтын ханштайг оруулах</label></div><div id="scanOut" style="margin-top:10px">${S.scan ? '' : '<p class="mute">Одоогийн стратегиа бүх хувьцаан дээр нэг дор тестэлж, хаана ажилласан, хаана одоо дохио гарсныг харна.</p>'}</div>`;
     if (S.scan) drawScan();
   }
   async function runScan() {
-    const wm = S.m === 'world' || !MSE_INDEX.list.length, I = wm ? WORLD_INDEX : MSE_INDEX; S.scanM = wm ? 'world' : 'mse';
-    S.scanAll = $('scanAll').checked; const list = I.list.filter(x => (x.full || S.scanAll) && x.k !== 'index'), rows = [];
+    const wm = S.m === 'world' || S.m === 'mt5' || !MSE_INDEX.list.length; S.scanM = S.m === 'mt5' ? 'mt5' : wm ? 'world' : 'mse'; const I = INDEX[S.scanM];
+    S.scanAll = $('scanAll').checked; const list = I.list.filter(x => (x.full || S.scanAll) && (x.k !== 'index' || S.scanM === 'mt5')), rows = [];
     $('scanGo').disabled = true;
     // Тухайн зах зээлийн тохиргоо. Хуучин түүхийг оруулах эсэхийг мөн эндээс авна
     const k = S.scanM, mc = { ...CFG[k], ...store.get('cfg.' + k, {}), ...(S.cfg[k] || {}) }, fresh = wm || mc.old ? 0 : SAFE;
     const c = { ...mc, short: wm ? mc.short : 0, fresh, from: S.from ? Date.parse(S.from) : fresh, to: testCfg().to };
     for (const [i, m] of list.entries()) {
-      try { const b = await (wm ? Data.world : Data.mse)(m.s), r = Engine.run(b, S.strat, c); if (r) rows.push({ m, s: r.stats, sig: Data.day(I.updated) - Data.day(m.last) > 45 * 864e5 ? 'Арилжаа зогссон' : r.exitNow ? 'Зарах' : r.signal > 0 ? 'Авах' : r.open ? 'Эзэмшиж байна' : '' }); } catch { /* файл дутуу бол алгасна */ }
+      try { const b = await Data[S.scanM](m.s), r = Engine.run(b, S.strat, c); if (r) rows.push({ m, s: r.stats, sig: Data.day(I.updated) - Data.day(m.last) > 45 * 864e5 ? 'Арилжаа зогссон' : r.exitNow ? 'Зарах' : r.signal > 0 ? 'Авах' : r.open ? 'Эзэмшиж байна' : '' }); } catch { /* файл дутуу бол алгасна */ }
       if (i % 8 === 0) { const o = $('scanOut'); if (o) o.textContent = `${i + 1} / ${list.length}`; await new Promise(r => setTimeout(r)); }
     }
     S.scan = rows.sort((a, b) => b.s.net - a.s.net); S.scanName = S.strat.name;
@@ -675,6 +679,10 @@
       const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть, хий' }, u = String(WORLD_INDEX.updated);
       let prev = ''; // шинэ бүлэг эхлэхэд гарчиг тавина
       el.innerHTML = `<p class="pad mute" style="margin:0">Өдрийн ханш, ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл</p>` + (WORLD_INDEX.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s.replace('^', ''))}</b><span>${esc(x.n)}</span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>') + (WORLD_INDEX.list.some(x => x.k === 'stock') ? '' : '<p class="pad mute">АНУ-ын хувьцааг "Шууд API", криптог "Крипто live" табаас нээнэ.</p>') + ('<p class="pad mute">Жагсаалтад байхгүй хэрэгслийг "Шууд API" эсвэл "Миний файл"-аар нээнэ.</p>');
+    } else if (mkt === 'mt5') {
+      const KIND = { fx: 'Валют', metal: 'Металл', oil: 'Нефть, хий', index: 'Индекс', stock: 'АНУ-ын хувьцаа' }, I = INDEX.mt5, ym = d => `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}`;
+      let prev = '';                                         // шинэ бүлэг эхлэхэд гарчиг тавина
+      el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
     } else if (mkt === 'live') {
       const L = [['AAPL', 'Apple'], ['NVDA', 'NVIDIA'], ['SPY', 'S&P 500 ETF'], ['GLD', 'Алт ETF'], ['EUR/USD', 'Евро / доллар'], ['GBP/USD', 'Фунт / доллар'], ['USD/JPY', 'Доллар / иен'], ['BTC/USD', 'Bitcoin']].filter(x => hit(...x));
       const own = /^[A-Z0-9./:-]{1,20}$/.test(q) && !L.some(x => x[0] === q);
@@ -810,6 +818,8 @@
     if (MSE_INDEX.list.length) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
     else { S.m = 'crypto'; S.sym = 'BTCUSDT'; S.tf = '1d'; }  // МХБ-гүй хувилбар Bitcoin-оос эхэлнэ
   }
+  // MT5-ын дата багцлаагүй хувилбарт (нээлттэй сайт) табыг нь нууна
+  if (!INDEX.mt5.list.length) document.querySelector('#mktTabs [data-m=mt5]').hidden = true;
   // МХБ-ийн дата байхгүй бол холбогдох товчнуудыг нууна
   if (!MSE_INDEX.list.length) document.querySelectorAll('#mktTabs [data-m=mse],#mktBtn').forEach(b => { b.hidden = true; });
   paint();

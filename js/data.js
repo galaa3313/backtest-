@@ -53,6 +53,33 @@ const Data = (() => {
     return WORLD_DATA[sym].map(r => r.length === 2 ? { timestamp: day(r[0]), open: r[1], high: r[1], low: r[1], close: r[1], volume: null } : { timestamp: day(r[0]), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] });
   }
 
+  // MT5-аас гаргасан түүх. Файлд 15 минутын лаа, түүнээс өмнөх үед нь 1 цагийн лаа байгаа, бусад хугацааг эндээс нэгтгэнэ
+  // Брокерын цаг: АНУ-ын зуны цагт UTC+3, өвөл UTC+2. 2026 оны 11 сараас өвөл ч UTC+3 болсон
+  const sunday = (y, m, n) => { const d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + (7 - d) % 7 + (n - 1) * 7); };
+  const brokerShift = t => { const y = new Date(t).getUTCFullYear(); return t >= Date.UTC(2026, 10, 1) || (t >= sunday(y, 2, 2) && t < sunday(y, 10, 1)) ? 108e5 : 72e5; };
+  const mt5Job = {};
+  async function mt5(sym, tf = 'D') {
+    if (!window.MT5_DATA?.[sym]) await (mt5Job[sym] ||= loadScript(`data/mt5/${sym}.js`).catch(e => { delete mt5Job[sym]; throw e; }));
+    const { k, h, m } = MT5_DATA[sym], step = { '15m': 9e5, '1h': 36e5, '4h': 144e5 }[tf] || 864e5, out = [];
+    let key = null, end = 0;
+    // Зөрүүгээр бичсэн тоонуудыг сэргээж, сонгосон хугацааны лаанд нэгтгэнэ
+    const eat = (a, len) => {
+      let t = 0, c = 0;
+      for (let i = 0; i < a.length; i += 6) {
+        t += a[i] * 9e5; const o = c + a[i + 1]; c = o + a[i + 4];
+        const hi = Math.max(o, c) + a[i + 2], lo = Math.min(o, c) - a[i + 3], g = Math.floor(t / step) * step; end = t + len;
+        if (g !== key) { key = g; out.push({ timestamp: g, open: o / k, high: hi / k, low: lo / k, close: c / k, volume: a[i + 5] }); continue; }
+        const x = out[out.length - 1]; x.high = Math.max(x.high, hi / k); x.low = Math.min(x.low, lo / k); x.close = c / k; x.volume += a[i + 5];
+      }
+    };
+    if (tf !== '15m') eat(h, 36e5);                           // 15 минутын график зөвхөн 15 минутын датагаас бүрдэнэ
+    eat(m, 9e5);
+    // Татах үед хаагдаагүй байсан сүүлийн лааг хасна: дохио нь эцсийнх биш
+    if (step < 864e5 ? end < key + step : key >= day(MT5_INDEX.updated)) out.pop();
+    if (step < 864e5) for (const b of out) b.timestamp -= brokerShift(b.timestamp); // цагийн графикийг жинхэнэ цаг руу шилжүүлнэ
+    return group(out, tf);
+  }
+
   // Twelve Data API: хэрэглэгчийн өөрийн үнэгүй түлхүүрээр хувьцаа, валютын шинэ ханш татна
   async function live(sym, interval, key) {
     if (!key) throw new Error('Эхлээд "Шууд API" хэсэгт үнэгүй түлхүүрээ оруулна уу.');
@@ -190,5 +217,5 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, live, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, live, crypto, stream, pairs, parseCSV, group, files, day };
 })();
