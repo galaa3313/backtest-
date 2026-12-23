@@ -4,7 +4,7 @@
 Нэмэлт сан суулгах шаардлагагүй, зөвхөн Python 3.8+ байхад болно.
 
 Ажиллуулах:
-    python tools/update_mse.py              # жагсаалтад байгаа бүх хувьцаа (~160, 5-10 минут)
+    python tools/update_mse.py              # жагсаалтад байгаа бүх хувьцаа (~160, хэдэн минут)
     python tools/update_mse.py APU KHAN     # зөвхөн сонгосон хувьцаа
     python tools/update_mse.py --auto       # өдөр тутмын автомат горим (давхар татахгүй)
 """
@@ -17,6 +17,7 @@ import re
 import sys
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # Датаны эх сурвалжийн үндсэн хаяг
@@ -38,7 +39,7 @@ def get(url):
             req = urllib.request.Request(url, headers={"User-Agent": "LaaChart/1.0 (personal research)",
                                                        "Accept-Encoding": "gzip"})
             # Хүсэлтээ илгээж хариуг UTF-8 текст болгоно
-            with urllib.request.urlopen(req, timeout=60) as r:
+            with urllib.request.urlopen(req, timeout=40) as r:
                 body = r.read()
                 # Шахсан хэлбэрээр ирсэн бол задална (татах хэмжээ хэд дахин багасна)
                 if r.headers.get("Content-Encoding") == "gzip":
@@ -207,13 +208,23 @@ def main():
     if wanted:
         items = [i for i in items if i["s"] in wanted]
     index = load_index()
-    ok = 0
-    for n, item in enumerate(items, 1):
-        # Файлын нэрэнд зөвхөн үсэг, тоо зөвшөөрнө
-        if not re.fullmatch(r"[A-Z0-9]{1,12}", item["s"]):
-            continue
+    # Файлын нэрэнд зөвхөн үсэг, тоо зөвшөөрнө
+    items = [i for i in items if re.fullmatch(r"[A-Z0-9]{1,12}", i["s"])]
+    ok, began = 0, time.time()
+
+    def download(item):
+        """Нэг хувьцааны түүхийг татна. Алдааг буцаавал бусад татлага зогсохгүй."""
         try:
-            rows = clean(parse_history(get(f"{BASE}/{item['id']}/tab/tradeinfo")))
+            return clean(parse_history(get(f"{BASE}/{item['id']}/tab/tradeinfo")))
+        except Exception as e:
+            return e
+
+    # Зэрэг 6 хуудас татаж, ирсэн дарааллаар нь хадгална. Серверт ачаалал өгөхгүйн тулд үүнээс ихэсгэхгүй
+    pool = ThreadPoolExecutor(6)
+    for n, (item, rows) in enumerate(zip(items, pool.map(download, items)), 1):
+        try:
+            if isinstance(rows, Exception):
+                raise rows
             # Биржийн хариу дутуу ирсэн бол байгаа түүхээ дарж бичихгүй
             old = index.get(item["s"])
             if old and old["full"] and len(rows) < old["days"] * 0.98:
@@ -230,8 +241,6 @@ def main():
         except Exception as e:
             # Нэг хувьцаа алдаа өгвөл хуучин файлыг нь хэвээр үлдээгээд үргэлжлүүлнэ
             print(f"[{n}/{len(items)}] {item['s']}: АЛДАА {e}")
-        # Биржийн серверт ачаалал өгөхгүйн тулд хүсэлт хооронд 1 секунд хүлээнэ
-        time.sleep(1)
     if not ok:
         raise SystemExit("Нэг ч хувьцаа шинэчлэгдсэнгүй. Интернэт холболтоо шалгана уу.")
     save_index(index.values())
@@ -243,6 +252,7 @@ def main():
         return
     with open(OUT.parent / "update-log.txt", "a", encoding="utf-8") as f:
         f.write(f"{dt.datetime.now():%Y-%m-%d %H:%M}  {ok}/{len(items)} хувьцаа, сүүлийн өдөр {last}\n")
+    print(f"Хугацаа: {time.time() - began:.0f} секунд")
     print(f"Дууслаа: {ok} хувьцаа шинэчлэгдэв.")
 
 
