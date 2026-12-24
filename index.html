@@ -27,6 +27,7 @@
     <button id="indBtn" aria-haspopup="dialog">Индикатор</button>
     <button id="logBtn" aria-pressed="false" title="Логарифм хуваарь: урт хугацааны өсөлтийг хувиар нь харьцуулахад тохиромжтой">Лог</button>
     <button id="repBtn" title="Түүхийг лаа лаагаар нээж, арилжааны дадлага хийх">Replay</button>
+    <button id="phoneBtn" title="QR кодоор утсандаа нээх">Утсанд</button>
     <button id="shotBtn" title="Графикийг зураг болгож татах">Зураг</button>
     <button id="themeBtn" aria-label="Өнгөний горим солих"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
   </div>
@@ -98,11 +99,15 @@
 <!-- Зах зээлийн нэгдсэн шинжилгээ -->
 <dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="mktBody"></div></dialog>
 
+<!-- Утсанд нээх QR -->
+<dialog id="phoneDlg"><div class="dhead"><h2>Утсандаа нээх</h2><button class="x" data-close aria-label="Хаах">×</button></div><div class="pad"><div id="qr"></div><p>Утасныхаа камераар уншуулаад гарч ирсэн холбоосыг нээнэ. Нэг л удаа хийнэ.</p><p class="mute">Энэ кодод таны хувийн түлхүүр байгаа. Бусдад бүү үзүүлээрэй. <span id="qrMsg"></span></p></div></dialog>
+
 <!-- Нэр асуух, баталгаажуулах цонх -->
 <dialog id="askDlg"><div class="pad"><h2 id="askT"></h2><input id="askIn" style="width:100%;margin-top:10px" autocomplete="off"><div class="row" style="margin:14px 0 6px;justify-content:flex-end"><button class="ghost" id="askNo">Болих</button><button class="main" id="askOk"></button></div></div></dialog>
 
 <!-- Скриптүүд дарааллаараа ачаалагдана -->
 <script src="vendor/klinecharts.min.js"></script>
+<script src="vendor/qrcode.js"></script>
 <script src="data/mse/index.js"></script>
 <script src="data/world/index.js"></script>
 <script src="js/indicators.js"></script>

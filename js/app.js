@@ -751,6 +751,7 @@
       const names = new Map([...LIVE.flatMap(g => g[1].map(x => ['live' + x[0], x[1]])), ...Data.CRYPTO.map(x => ['crypto' + x[0], x[1]]), ...MSE_INDEX.list.map(x => ['mse' + x.s, x.n])]);
       const G = [...(q ? [] : [['Миний жагсаалт', S.favs.map(f => [f, names.get(f[0] + f[1]) || ''])]]),
         ...LIVE.slice(0, 2).map(([k, L]) => [k, L.map(x => [['live', x[0]], x[1]])]),
+        ['Индекс, түүхий эд (MT5)', INDEX.mt5.list.filter(x => /index|oil|metal/.test(x.k) && x.s !== 'XAUUSD').map(x => [['mt5', x.s], x.n])],
         ['Монголын хөрөнгийн бирж', MSE_INDEX.list.map(x => [['mse', x.s], x.n])],
         ['Крипто', Data.CRYPTO.map(x => [['crypto', x[0]], x[1]])],
         ...LIVE.slice(2, 4).map(([k, L]) => [k, L.map(x => [['live', x[0]], x[1]])])];
@@ -918,19 +919,43 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
   // ---------- ЭХЛҮҮЛЭХ ----------
   // Хадгалсан горим байхгүй бол төхөөрөмжийн тохиргоог дагана
   document.documentElement.dataset.theme = store.get('theme', document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'light'));
-  // Хадгалсан хувьцаа жагсаалтаас алга болсон бол АПУ-г нээнэ
-  if (!TFS[S.m] || (INDEX[S.m] && !meta())) {
-    if (MSE_INDEX.list.length) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
-    else { S.m = 'crypto'; S.sym = 'BTCUSDT'; S.tf = '1d'; }  // МХБ-гүй хувилбар Bitcoin-оос эхэлнэ
+  // ---------- ХУВИЙН ХОЛБООС ----------
+  // #k = түүхийн түлхүүр, t = Twelve Data түлхүүр, f = миний жагсаалт. Нэг нээхэд хадгалагдаж, хаягнаас арилна
+  const link = new URLSearchParams(location.hash.slice(1));
+  if (link.get('k')) {
+    store.set('vk', link.get('k'));
+    if (link.get('t')) store.set('tdkey', link.get('t'));
+    try { const f = JSON.parse(link.get('f') || '[]'); if (f.length) { S.favs = f; store.set('favs', f); } } catch { /* жагсаалт эвдэрсэн бол алгасна */ }
+    history.replaceState(null, '', location.pathname + location.search);
   }
-  // MT5-ын дата багцлаагүй хувилбарт (нээлттэй сайт) табыг нь нууна
-  if (!INDEX.mt5.list.length) document.querySelector('#mktTabs [data-m=mt5]').hidden = true;
-  // МХБ-ийн дата байхгүй бол холбогдох товчнуудыг нууна
-  if (!MSE_INDEX.list.length) document.querySelectorAll('#mktTabs [data-m=mse],#mktBtn').forEach(b => { b.hidden = true; });
-  paint();
-  for (const n in S.inds) if (S.inds[n] && !n.startsWith('S_')) setInd(n, 1);
-  renderStrat(); load();
-  // Claude artifact дотор гаднын холболт хаалттай тул шууд API-ийн табуудыг нууна
-  if (window.claude) document.querySelectorAll('#mktTabs [data-m=crypto],#mktTabs [data-m=live]').forEach(b => { b.hidden = true; });
+  async function start() {
+    // Түлхүүртэй төхөөрөмж дээр MT5-ын түүхийн жагсаалтыг нээнэ
+    const vk = !window.claude && store.get('vk', '');
+    if (vk) try { INDEX.mt5 = await Data.vaultOpen(vk); store.set('mt5idx', INDEX.mt5); } catch { INDEX.mt5 = store.get('mt5idx', INDEX.mt5); }
+    // Хадгалсан хувьцаа жагсаалтаас алга болсон бол АПУ-г нээнэ
+    if (!TFS[S.m] || (INDEX[S.m] && !meta())) {
+      if (MSE_INDEX.list.length) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
+      else { S.m = 'crypto'; S.sym = 'BTCUSDT'; S.tf = '1d'; }  // МХБ-гүй хувилбар Bitcoin-оос эхэлнэ
+    }
+    // MT5-ын дата багцлаагүй хувилбарт (нээлттэй сайт) табыг нь нууна
+    if (!INDEX.mt5.list.length) document.querySelector('#mktTabs [data-m=mt5]').hidden = true;
+    // МХБ-ийн дата байхгүй бол холбогдох товчнуудыг нууна
+    if (!MSE_INDEX.list.length) document.querySelectorAll('#mktTabs [data-m=mse],#mktBtn').forEach(b => { b.hidden = true; });
+    paint();
+    for (const n in S.inds) if (S.inds[n] && !n.startsWith('S_')) setInd(n, 1);
+    renderStrat(); load();
+    // Claude artifact дотор гаднын холболт хаалттай тул шууд API-ийн табуудыг нууна
+    if (window.claude) document.querySelectorAll('#mktTabs [data-m=crypto],#mktTabs [data-m=live]').forEach(b => { b.hidden = true; });
+  }
+  start();
+  // Утсанд нээх: QR кодыг утасны камераар уншуулахад түлхүүр, жагсаалт бүгд шилжинэ
+  $('phoneBtn').hidden = !!window.claude;
+  $('phoneBtn').onclick = () => {
+    const p = new URLSearchParams({ k: store.get('vk', ''), t: store.get('tdkey', ''), f: JSON.stringify(S.favs) });
+    const q = qrcode(0, 'L'); q.addData(location.origin + location.pathname + '#' + p); q.make();
+    $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 12, scalable: true });
+    $('qrMsg').textContent = store.get('vk', '') ? '' : 'Энэ төхөөрөмж дээр хувийн холбоосоо нээгээгүй тул урт түүх шилжихгүй.';
+    $('phoneDlg').showModal();
+  };
   window.__laa = { S, chart };                               // алдаа хайхад хэрэгтэй
 })();

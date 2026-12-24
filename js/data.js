@@ -58,7 +58,7 @@ const Data = (() => {
   const sunday = (y, m, n) => { const d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + (7 - d) % 7 + (n - 1) * 7); };
   const usSummer = t => { const y = new Date(t).getUTCFullYear(); return t >= sunday(y, 2, 2) && t < sunday(y, 10, 1); };
   const brokerShift = (t, z) => (!z && t >= Date.UTC(2026, 10, 1)) || usSummer(t) ? 108e5 : 72e5;
-  const mt5Job = {};
+  const mt5Job = {}, MT = '~mt|';                             // MT = хөтчийн санд хадгалах нэрийн угтвар
   // tail: MT5-ын сүүлчийн лаанаас хойшхи лаанууд (Twelve Data-гаас, жинхэнэ цагаар)
   function decode(D, tf, tail) {
     const { k, z, u } = D, step = { '15m': 9e5, '1h': 36e5, '4h': 144e5 }[tf] || 864e5, out = [];
@@ -96,12 +96,34 @@ const Data = (() => {
     if (step < 864e5) for (const b of out) b.timestamp -= brokerShift(b.timestamp, z); // цагийн графикийг жинхэнэ цаг руу шилжүүлнэ
     return { bars: group(out, tf), gap };
   }
+  // ---------- ХУВИЙН САН ----------
+  // MT5-ын түүх сайтад шифрлэгдсэн (AES-GCM) байрлана. Зөвхөн хувийн холбоосоор орж, түлхүүр нь хадгалагдсан төхөөрөмж тайлж уншина
+  let vaultKey = null, vaultList = [];
+  async function vaultGet(name) {
+    const r = await fetch(`data/x/${name}.bin${VER}`); if (!r.ok) throw new Error('Түүхийн файл татагдсангүй. Интернэтээ шалгана уу.');
+    const raw = new Uint8Array(await r.arrayBuffer());        // эхний 12 байт нь шифрлэлтийн дугаар, үлдсэн нь дата
+    const zip = await window.crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, vaultKey, raw.slice(12));
+    return JSON.parse(await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).text());
+  }
+  // Түлхүүрээр сангийн жагсаалтыг нээнэ. Буруу бол алдаа өгнө
+  async function vaultOpen(k) {
+    const b = Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+    vaultKey = await window.crypto.subtle.importKey('raw', b, 'AES-GCM', false, ['decrypt']);
+    const idx = await vaultGet('index'); vaultList = idx.list; return idx;
+  }
+  // Нэг хэрэгслийн урт түүх: төхөөрөмжид байвал түүнийг, шинэчлэгдсэн эсвэл байхгүй бол сангаас татна
+  async function baseOf(sym) {
+    const old = await files.get(MT + sym).catch(() => null), it = vaultList.find(x => x.s === sym);
+    if (!it || old?.d.u === it.u) return old;
+    try { const x = { s: sym, x: it, d: await vaultGet(sym) }; files.put(MT + sym, x).catch(() => {}); return x; }
+    catch (e) { if (old) return old; throw e; }
+  }
   async function mt5(sym, tf = 'D') {
+    if (!window.MT5_INDEX) { const b = await baseOf(sym); if (!b) throw new Error('Энэ хэрэгслийн түүх алга.'); return decode(b.d, tf).bars; }
     if (!window.MT5_DATA?.[sym]) await (mt5Job[sym] ||= loadScript(`data/mt5/${sym}.js`).catch(e => { delete mt5Job[sym]; throw e; }));
     return decode(MT5_DATA[sym], tf).bars;
   }
   // Сайтад нэг удаа оруулсан MT5 багц (.laa): хэрэгсэл бүрийг хөтчийн санд хадгална
-  const MT = '~mt|';
   async function importLaa(file, onStep) {
     const text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
     const L = text.split('\n').filter(Boolean); let n = 0;
@@ -167,7 +189,7 @@ const Data = (() => {
   // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
   async function live(sym, interval, key) {
     // MT5-ын урт түүх оруулсан валют, алт: түүх + шинэ лаа = нэг тасралтгүй график
-    const base = sym.includes('/') && await files.get(MT + sym.replace('/', '')).catch(() => null);
+    const base = sym.includes('/') && await baseOf(sym.replace('/', '')).catch(() => null);
     if (base) {
       const tf = { '15min': '15m', '1day': 'D', '1week': 'W' }[interval] || interval, src = tf === '15m' ? '15min' : '1h';
       let tail = null, note = '';
@@ -327,5 +349,5 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, vaultOpen, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
 })();
