@@ -31,6 +31,8 @@
     <button id="themeBtn" aria-label="Өнгөний горим солих"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z"/></svg></button>
   </div>
 </header>
+<!-- Миний жагсаалт: нэг даралтаар нээх товчнууд -->
+<nav id="favs" aria-label="Миний жагсаалт"></nav>
 
 <main>
   <!-- ЗҮҮН: зурах хэрэгслүүд (app.js дүүргэнэ) -->
@@ -87,7 +89,7 @@
 <!-- Хувьцаа хайх цонх -->
 <dialog id="symDlg">
   <div class="dhead"><input id="symQ" type="search" placeholder="Код эсвэл нэрээр хайх" autocomplete="off"><button class="x" data-close aria-label="Хаах">×</button></div>
-  <div class="tabs" id="mktTabs"><button data-m="mse" aria-selected="true">МХБ</button><button data-m="world" aria-selected="false">Гадаад</button><button data-m="mt5" aria-selected="false">MT5</button><button data-m="crypto" aria-selected="false">Крипто live</button><button data-m="live" aria-selected="false">Шууд API</button><button data-m="csv" aria-selected="false">Миний файл</button></div>
+  <div class="tabs" id="mktTabs"><button data-m="all">Бүгд</button><button data-m="mse" aria-selected="true">МХБ</button><button data-m="world" aria-selected="false">Гадаад</button><button data-m="mt5" aria-selected="false">MT5</button><button data-m="crypto" aria-selected="false">Крипто live</button><button data-m="live" aria-selected="false">Шууд API</button><button data-m="csv" aria-selected="false">Миний файл</button></div>
   <div id="symList"></div>
 </dialog>
 <!-- Индикатор сонгох цонх -->

@@ -37,6 +37,11 @@ h2,h3{margin:0;font-size:15px;font-weight:650}
 /* Live тэмдэг: холбогдсон үед ногоон цэгтэй */
 .live{color:var(--up);font-weight:600}.live::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin:0 5px 0 4px}.live.off{color:var(--gold)}
 
+/* МИНИЙ ЖАГСААЛТ */
+#favs{display:flex;gap:4px;padding:4px 10px;background:var(--pane);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
+#favs button{padding:5px 11px;font-weight:600}
+#favs [aria-current=true]{background:var(--blue);color:var(--on)}
+#favs #favBtn{font-weight:400;margin-left:4px;background:none;color:var(--mute)}
 /* ГУРВАН БАГАНА */
 main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;padding:6px;min-height:0}
 #draw{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;align-items:center;padding:4px 0;gap:2px;overflow:auto}

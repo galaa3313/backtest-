@@ -135,7 +135,7 @@ const Data = (() => {
 
   // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
   async function live(sym, interval, key) {
-    if (!key) throw new Error('Эхлээд "Шууд API" хэсэгт үнэгүй түлхүүрээ оруулна уу.');
+    if (!key) throw new Error('Үнэгүй түлхүүр хэрэгтэй: дээд талын нэр дээр дараад "Түлхүүр оруулах"-ыг сонгоно уу.');
     const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
     let r = { bars: p.bars, oldest: p.oldest, last: p.last };
     if (old && p.bars.length) {
@@ -282,5 +282,5 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, live, older, find, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
 })();
