@@ -105,10 +105,29 @@ const Data = (() => {
     }
     const step = STEP[interval], fx = sym.includes('/') && !/digital|crypto/i.test(j.meta?.type || '') && !/^(BTC|ETH|BNB|SOL|XRP|ADA|DOGE|LTC)\//.test(sym);
     const all = j.values.map(v => ({ timestamp: Date.parse(v.datetime.replace(' ', 'T') + (v.datetime.length > 10 ? 'Z' : 'T00:00:00Z')), open: +v.open, high: +v.high, low: +v.low, close: +v.close, volume: v.volume == null ? null : +v.volume }));
+    const ok = all.filter(b => b.close > 0 && b.timestamp + step <= Date.now() && !(fx && closedFx(b.timestamp, step))); // хаагдаагүй сүүлийн лаа, хаалттай үеийг хасна
     return {
-      bars: all.filter(b => b.close > 0 && b.timestamp + step <= Date.now() && !(fx && closedFx(b.timestamp, step))), // хаагдаагүй сүүлийн лаа, хаалттай үеийг хасна
+      bars: fx ? trimRoll(ok, step) : ok,
       oldest: all[0].timestamp, last: all.length < 5000,
     };
+  }
+  // Валютын өдөр солигдох цагт (Нью-Йорк 17:00-18:00) зарим эх сурвалж худал урт сүүл өгдөг. Ердийн лааны 3 дахин хэмжээнээс урт сүүлийг тайрна
+  function trimRoll(bars, step) {
+    if (step > 36e5) return bars;
+    for (let i = 20; i < bars.length; i++) {
+      const b = bars[i], d = new Date(b.timestamp), y = d.getUTCFullYear(), cut = b.timestamp >= sunday(y, 2, 2) && b.timestamp < sunday(y, 10, 1) ? 21 : 22;
+      if (d.getUTCHours() !== cut) continue;
+      const max = 3 * bars.slice(i - 20, i).map(x => x.high - x.low).sort((p, q) => p - q)[10]; // өмнөх 20 лааны голч хэмжээ
+      const top = Math.max(b.open, b.close), bot = Math.min(b.open, b.close);
+      if (b.high - top > max) b.high = top + max; if (bot - b.low > max) b.low = bot - max;
+    }
+    return bars;
+  }
+  // Нэр, кодоор хайна (түлхүүр шаардахгүй). Зөвхөн үнэгүй багцад нээгддэгийг үлдээнэ
+  async function find(q) {
+    const j = await fetch('https://api.twelvedata.com/symbol_search?outputsize=60&show_plan=true&symbol=' + encodeURIComponent(q)).then(x => x.json()).catch(() => ({}));
+    const seen = new Set();
+    return (j.data || []).filter(x => x.access?.plan === 'Basic' && !seen.has(x.symbol) && seen.add(x.symbol)).map(x => [x.symbol, x.instrument_name]);
   }
   // Хоёр хэсгийг огноогоор нь давхардалгүй нийлүүлнэ. Давхардвал b (шинэ) нь ялна
   const join = (a, b) => [...new Map([...a, ...b].map(x => [x.timestamp, x])).values()].sort((x, y) => x.timestamp - y.timestamp);
@@ -263,5 +282,5 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, live, older, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, live, older, find, crypto, stream, pairs, parseCSV, group, files, day };
 })();

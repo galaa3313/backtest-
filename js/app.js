@@ -53,6 +53,7 @@
     world: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
     mt5: { cap: 10000, pos: 100, fee: 0.005, slip: 0.005, volcap: 0, int: 0, short: 0, cur: '$' },
     live: { cap: 10000, pos: 100, fee: 0.1, slip: 0.05, volcap: 0, int: 0, short: 0, cur: '$' },
+    livefx: { cap: 10000, pos: 100, fee: 0.005, slip: 0.005, volcap: 0, int: 0, short: 0, cur: '$' },
     csv: { cap: 10000, pos: 100, fee: 0.05, slip: 0.02, volcap: 0, int: 0, short: 0, cur: '' },
   };
   const S = {
@@ -62,7 +63,9 @@
     strat: store.get('strat', null) || clone(STRATS[0]),
     cfg: {}, from: '', to: '', seq: 0, sel: null,
   };
-  const cfg = () => S.cfg[S.m] ||= { ...CFG[S.m], ...store.get('cfg.' + S.m, {}) };
+  // Шууд API дээр валют, хувьцааны зардал өөр тул тохиргоог нь тусад нь хадгална
+  const cfgKey = () => S.m === 'live' && S.sym.includes('/') && !/^(BTC|ETH|SOL|XRP|BNB)/.test(S.sym) ? 'livefx' : S.m;
+  const cfg = () => S.cfg[cfgKey()] ||= { ...CFG[cfgKey()], ...store.get('cfg.' + cfgKey(), {}) };
   const isIntraday = () => S.m === 'crypto' || S.m === 'mt5' ? /[mh]$/.test(S.tf) : S.m === 'live' ? /min|h$/.test(S.tf) : S.m === 'csv' && S.tf === 'D' && S.bars.length > 1 && S.bars[1].timestamp - S.bars[0].timestamp < 72e6;
   // Багцалсан жагсаалттай зах зээл: МХБ ба гадаад
   const INDEX = { mse: MSE_INDEX, world: WORLD_INDEX, mt5: window.MT5_INDEX || { updated: 0, list: [] } };
@@ -330,7 +333,7 @@
     renderResults();
   }
   // Тоо бичих бүрд биш, түр зогсоход тестлэнэ
-  let timer; const later = () => { clearTimeout(timer); timer = setTimeout(() => { store.set('strat', S.strat); store.set('cfg.' + S.m, cfg()); runTest(); }, 180); };
+  let timer; const later = () => { clearTimeout(timer); timer = setTimeout(() => { store.set('strat', S.strat); store.set('cfg.' + cfgKey(), cfg()); runTest(); }, 180); };
 
   // ---------- ДЭЭД МӨР ----------
   function renderTop() {
@@ -682,6 +685,15 @@
   $('rpSpeed').onchange = () => { if (S.rp?.id) rpPlay(S.rp.dir); }; // явж байхад хурд солино
 
   // ---------- ХУВЬЦАА ХАЙХ ЦОНХ ----------
+  // Шууд API-ийн бэлэн жагсаалт. Энд байхгүйг хайлтаар олно
+  const CC = { USD: 'доллар', EUR: 'Евро', GBP: 'Фунт', JPY: 'иен', CHF: 'франк', CAD: 'канад доллар', AUD: 'Австрали доллар', NZD: 'Шинэ Зеланд доллар', CNH: 'юань' };
+  const LIVE = [
+    ['Алт', [['XAU/USD', 'Алт / доллар']]],
+    ['Валют', 'EUR/USD GBP/USD USD/JPY USD/CHF AUD/USD USD/CAD NZD/USD USD/CNH EUR/GBP EUR/JPY EUR/CHF EUR/AUD EUR/CAD EUR/NZD GBP/JPY GBP/CHF GBP/AUD GBP/CAD GBP/NZD AUD/JPY AUD/CAD AUD/CHF AUD/NZD CAD/JPY CAD/CHF CHF/JPY NZD/JPY NZD/CAD NZD/CHF'.split(' ').map(x => { const [a, b] = x.split('/').map(c => CC[c]); return [x, a[0].toUpperCase() + a.slice(1) + ' / ' + b.toLowerCase()]; })],
+    ['Индексийн сан (ETF)', [['SPY', 'S&P 500'], ['QQQ', 'Nasdaq 100'], ['DIA', 'Dow Jones 30'], ['IWM', 'Russell 2000'], ['GLD', 'Алт'], ['SLV', 'Мөнгө'], ['USO', 'Нефть'], ['TLT', 'АНУ-ын урт бонд'], ['COPX', 'Зэсийн уурхайнууд']]],
+    ['АНУ-ын хувьцаа', [['AAPL', 'Apple'], ['MSFT', 'Microsoft'], ['NVDA', 'NVIDIA'], ['GOOGL', 'Alphabet (Google)'], ['AMZN', 'Amazon'], ['META', 'Meta (Facebook)'], ['TSLA', 'Tesla'], ['AMD', 'AMD'], ['INTC', 'Intel'], ['AVGO', 'Broadcom'], ['NFLX', 'Netflix'], ['JPM', 'JPMorgan'], ['V', 'Visa'], ['KO', 'Coca-Cola'], ['MCD', "McDonald's"], ['NKE', 'Nike'], ['DIS', 'Disney'], ['BA', 'Boeing'], ['XOM', 'ExxonMobil'], ['WMT', 'Walmart'], ['COIN', 'Coinbase'], ['PLTR', 'Palantir'], ['UBER', 'Uber'], ['BABA', 'Alibaba']]],
+    ['Крипто', [['BTC/USD', 'Bitcoin'], ['ETH/USD', 'Ethereum']]],
+  ];
   let mkt = S.m;
   async function renderList() {
     const q = $('symQ').value.trim().toUpperCase(), hit = (...a) => a.some(x => x.toUpperCase().includes(q)), el = $('symList');
@@ -699,10 +711,17 @@
       let prev = '';                                         // шинэ бүлэг эхлэхэд гарчиг тавина
       el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
     } else if (mkt === 'live') {
-      const L = [['AAPL', 'Apple'], ['NVDA', 'NVIDIA'], ['SPY', 'S&P 500 ETF'], ['GLD', 'Алт ETF'], ['EUR/USD', 'Евро / доллар'], ['GBP/USD', 'Фунт / доллар'], ['USD/JPY', 'Доллар / иен'], ['BTC/USD', 'Bitcoin']].filter(x => hit(...x));
-      const own = /^[A-Z0-9./:-]{1,20}$/.test(q) && !L.some(x => x[0] === q);
+const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1].length), have = new Set(hits.flatMap(x => x[1].map(y => y[0])));
+      const btn = x => `<button class="item" data-s="${esc(x[0])}"><b>${esc(x[0])}</b><span style="grid-column:2/4">${esc(x[1])}</span></button>`;
       // Түлхүүр зөвхөн энэ хөтөчид хадгалагдаж, зөвхөн Twelve Data руу илгээгдэнэ
-      el.innerHTML = window.claude ? '<p class="pad">Claude доторх хувилбарт гаднын API хаалттай. Татаж авсан Лаа программд ажиллана.</p>' : `<div class="pad"><label>Twelve Data түлхүүр<input id="tdKey" type="password" autocomplete="off" style="width:100%;margin-top:4px" value="${esc(store.get('tdkey', ''))}"></label><p class="about">twelvedata.com дээр үнэгүй бүртгүүлээд авна. Өдөрт 800 хүсэлт. Түлхүүр зөвхөн энэ хөтөчид хадгалагдана.</p></div>` + L.map(x => `<button class="item" data-s="${x[0]}"><b style="grid-column:1/3">${x[0]}</b><span class="mute">${x[1]}</span></button>`).join('') + (own ? `<button class="item" data-s="${esc(q)}"><b style="grid-column:1/4">${esc(q)}-г нээх</b></button>` : '');
+      el.innerHTML = window.claude ? '<p class="pad">Claude доторх хувилбарт гаднын API хаалттай. Татаж авсан Лаа программд ажиллана.</p>' : `<div class="pad"><label>Twelve Data түлхүүр<input id="tdKey" type="password" autocomplete="off" style="width:100%;margin-top:4px" value="${esc(store.get('tdkey', ''))}"></label><p class="about">twelvedata.com дээр үнэгүй бүртгүүлээд авна. Өдөрт 800 хүсэлт. Түлхүүр зөвхөн энэ хөтөчид хадгалагдана.</p></div>` + hits.map(([k, L]) => `<h3 class="pad">${k}</h3>` + L.map(btn).join('')).join('') + '<div id="tdMore"></div>' + (q ? '' : '<p class="pad mute">Энд байхгүй бол дээр нэр эсвэл кодоор нь хайна. АНУ-ын бүх хувьцаа, ETF, валютын хослолууд нээгдэнэ.</p>');
+      // 2-оос олон үсэг бичвэл Twelve Data-гаас хайж, үнэгүй нээгддэгийг нь нэмж харуулна
+      clearTimeout(S.findT);
+      if (q.length > 1 && !window.claude) S.findT = setTimeout(async () => {
+        const L = (await Data.find(q)).filter(x => !have.has(x[0]));
+        if (mkt !== 'live' || $('symQ').value.trim().toUpperCase() !== q || !$('tdMore')) return; // энэ хооронд өөр зүйл бичсэн
+        $('tdMore').innerHTML = L.length ? '<h3 class="pad">Хайлтын илэрц</h3>' + L.map(btn).join('') : have.size ? '' : '<p class="pad">Үнэгүй багцад ийм хэрэгсэл олдсонгүй.</p>';
+      }, 400);
       if ($('tdKey')) $('tdKey').oninput = e => store.set('tdkey', e.target.value.trim());
     } else if (mkt === 'crypto') {
       // Эхлээд бэлэн жагсаалт, холбогдмогц Binance-ийн бүх хослолоор солино
