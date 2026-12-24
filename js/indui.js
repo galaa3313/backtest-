@@ -456,7 +456,7 @@
   q.oninput = () => { render(); list.scrollTop = 0; };
   // Дарвал нэмнэ, дахин дарвал хамгийн сүүлд нэмснийг нь арилгана
   const toggle = n => { const a = S.inds.filter(x => x.n === n).pop(); if (a) remove(a.id); else add(n); };
-  q.onkeydown = e => { if (e.key === 'Enter' && q.value.trim()) { e.preventDefault(); const n = found()[0]; if (n && !count(n)) { add(n); render(); } } }; // Enter = эхний илэрцийг нэмнэ
+  q.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); return q.closest('dialog').close(); } if (e.key === 'Enter' && q.value.trim()) { e.preventDefault(); const n = found()[0]; if (n && !count(n)) { add(n); render(); } } }; // Enter = эхний илэрцийг нэмнэ
   list.onclick = e => {
     const b = e.target.closest('button'); if (!b) return; const { add: n, fav, act, id } = b.dataset;
     if (n) { toggle(n); rerender(`[data-add="${n}"]`); }

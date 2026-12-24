@@ -202,7 +202,7 @@ const Data = (() => {
       const x = decode(base.d, tf, tail);
       return { bars: x.bars, oldest: 0, last: true, base: base.x.last, note };
     }
-    if (!key) throw new Error('Үнэгүй түлхүүр хэрэгтэй: дээд талын нэр дээр дараад "Түлхүүр оруулах"-ыг сонгоно уу.');
+    if (!key) throw new Error('Энэ ханшийг үзэхэд Twelve Data-гийн үнэгүй түлхүүр хэрэгтэй.');
     const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
     let r = { bars: p.bars, oldest: p.oldest, last: p.last };
     if (old && p.bars.length) {

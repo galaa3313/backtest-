@@ -21,7 +21,8 @@
   const pct = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, Math.abs(v) >= 1000 ? 0 : 1) + '%';
   const pct2 = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, 2) + '%';   // ханшийн өөрчлөлтийг 2 орноор
   const cls = v => v > 0 ? 'up' : v < 0 ? 'dn' : '';
-  const date = ts => { const s = new Date(ts).toISOString(); return s.slice(0, 10) + (isIntraday() ? ' ' + new Date(ts + 288e5).toISOString().slice(11, 16) : ''); };
+  // Өдөр доторх лаанд огноо, цаг хоёул Улаанбаатарынх (+8 цаг) байна
+  const date = ts => { const i = isIntraday(), s = new Date(ts + (i ? 288e5 : 0)).toISOString(); return s.slice(0, 10) + (i ? ' ' + s.slice(11, 16) : ''); };
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
   const clone = o => JSON.parse(JSON.stringify(o));
 
@@ -41,7 +42,7 @@
   // Хэсгүүд хоорондоо мэдээлэл дамжуулах энгийн суваг: bars, quote, theme, replay, panel
   const subs = {};
   const on = (ev, f) => (subs[ev] ||= []).push(f);
-  const emit = (ev, x) => { for (const f of subs[ev] || []) f(x); };
+  const emit = (ev, x) => { for (const f of subs[ev] || []) try { f(x); } catch (e) { console.error(e); } };   // нэг хэсгийн алдаа бусдыг зогсоохгүй
 
   // ---------- ТӨЛӨВ (програмын одоогийн байдал) ----------
   const TFS = {
@@ -65,15 +66,19 @@
     livefx: { cap: 10000, pos: 100, fee: 0.005, slip: 0.005, volcap: 0, int: 0, short: 0, cur: '$' },
     csv: { cap: 10000, pos: 100, fee: 0.05, slip: 0.02, volcap: 0, int: 0, short: 0, cur: '' },
   };
+  // Хадгалсан утга эвдэрсэн байж болно: зөвхөн зөв бүтэцтэйг нь авна
+  const goodFavs = L => Array.isArray(L) && (!L.length || L.some(f => Array.isArray(f))) ? L.filter(f => Array.isArray(f) && TFS[f[0]] && typeof f[1] === 'string') : null;
+  const goodStrat = t => t && [t.entry, t.exit].every(g => Array.isArray(g?.rules) && g.rules.every(o => o && [o.l, o.r].every(x => !x || x.t === 'num' || Ind.OPS[x.t]) && o.l));
+  const mineList = () => { const L = store.get('mine', []); return Array.isArray(L) ? L.filter(goodStrat) : []; };
   const S = {
     m: 'mse', sym: 'APU', tf: 'D', ...store.get('last', {}),  // сүүлд үзсэн хувьцаа
     bars: [], res: null, rtab: 'sum', rp: null,
     test: false, panel: '',                                   // test = стратегийн туршилт нээлттэй эсэх. Анхнаасаа хаалттай, график цэвэр
-    strat: store.get('strat', null) || clone(STRATS[0]),
+    strat: goodStrat(store.get('strat', null)) ? store.get('strat', null) : clone(STRATS[0]),
     cfg: {}, from: '', to: '', seq: 0, sel: null,
     mt: store.get('mt', []),                                  // энэ төхөөрөмжид MT5-ын урт түүх нь байгаа хэрэгслүүд
     want: store.get('want', 'D'),                             // хэрэглэгчийн хамгийн сүүлд сонгосон хугацаа
-    favs: store.get('favs', [['live', 'XAU/USD'], ['live', 'EUR/USD'], ['live', 'GBP/USD'], ['crypto', 'BTCUSDT'], ['mse', 'APU']]),
+    favs: goodFavs(store.get('favs', null)) || [['mse', 'APU'], ['crypto', 'BTCUSDT'], ['live', 'XAU/USD'], ['live', 'EUR/USD'], ['live', 'GBP/USD']],
   };
   // Шууд API дээр валют, хувьцааны зардал өөр тул тохиргоог нь тусад нь хадгална
   const cfgKey = () => S.m === 'live' && S.sym.includes('/') && !/^(BTC|ETH|SOL|XRP|BNB)/.test(S.sym) ? 'livefx' : S.m;
@@ -155,7 +160,9 @@
   async function load() {
     stopLive();
     const seq = ++S.seq;                                     // хурдан сольсон үед хуучин хариуг хаяна
-    if (S.rp) endReplay(false);
+    // Replay дунд зөвхөн лааны хугацаа солигдвол тэр өдрөөсөө үргэлжилнэ (keep = одоогийн лаа хаагдсан мөч)
+    const rp = S.rp, keep = rp && S.loaded === S.m + S.sym && S.bars.length ? Math.max((S.bars[rp.k] || S.bars.at(-1)).timestamp, rp.k === rp.k0 ? rp.at || 0 : 0) : 0;
+    if (rp) endReplay(false);
     pickReplay(false);
     if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = matchTf(S.m);
     tryAt = 0; renderTop(); notice('Датаг ачаалж байна'); $('older').hidden = true;
@@ -169,13 +176,23 @@
       else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
       if (seq !== S.seq) return;
       if (!bars.length) throw new Error('Дата хоосон байна.');
-      S.bars = bars;
+      S.bars = bars; S.loaded = S.m + S.sym;
       store.set('last', { m: S.m, sym: S.sym, tf: S.tf });
     } catch (e) {
       if (seq !== S.seq) return;
-      S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message); return;
+      S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message);
+      // Хоосон графикийн голд шалтгаан, дараагийн алхмыг харуулна
+      const need = S.m === 'live' && !window.claude && !store.get('tdkey', ''), b = document.createElement('button');
+      b.className = 'main'; b.textContent = need ? 'Түлхүүр оруулах' : 'Дахин оролдох';
+      b.onclick = () => { if (!need) return load(); $('symBtn').click(); mkt = 'live'; renderList(); };
+      $('notice').classList.add('big'); $('notice').append(b); return;
+    }
+    if (keep) {
+      let k = 0; while (k + 1 < S.bars.length && S.bars[k + 1].timestamp <= keep) k++;   // хаагдаагүй байсан лааг оруулахгүй
+      if (k >= 30) { S.res = null; show(); renderTop(); startReplay(k); S.rp.at = keep; emit('bars'); return; }
     }
     show(); renderTop(); runTest(); emit('bars'); startLive(); olderBar();
+    if (keep) return notice('Энэ хугацаанд тэр өдрөөс өмнөх түүх богино тул replay дууслаа.');
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
@@ -196,7 +213,7 @@
       }
     }, on => { S.on = on; renderQuote(); });
   }
-  const notice = t => { $('notice').textContent = t; $('notice').hidden = !t; };
+  const notice = t => { $('notice').classList.remove('big'); $('notice').textContent = t; $('notice').hidden = !t; };
   // Шууд API: хэдэн оноос хойших түүх байгааг хэлж, хуучныг нь нэмж татах товч гаргана
   function olderBar(msg = '') {
     const el = $('older'); el.hidden = S.m !== 'live' || !!S.rp || !S.bars.length; if (el.hidden) return;
@@ -300,7 +317,9 @@
     $('quote').innerHTML = a ? `<b>${price(a.close)}</b> <span class="${cls(ch)}">${pct2(ch)}</span> ${live ? `<span class="live${S.on ? '' : ' off'}">${S.on ? 'Live' : 'Холболт тасарсан'}</span>` : `<span class="mute">${date(a.timestamp)}</span>`}` : '';
     emit('quote', a && { price: a.close, chg: ch, live: !!live });
   }
-  $('tfs').onclick = e => { const t = e.target.dataset.tf; if (t) { S.tf = t; S.want = canon(t); store.set('want', S.want); load(); } };
+  // Replay-д хийсэн арилжаа алдагдах бол эхлээд асууна
+  const leaveReplay = async () => !S.rp?.ev.length || (rpStop(), await ask('Replay-д хийсэн арилжаа чинь арилна. Үргэлжлүүлэх үү?', 'Тийм'));
+  $('tfs').onclick = async e => { const t = e.target.dataset.tf; if (t && t !== S.tf && await leaveReplay()) { S.tf = t; S.want = canon(t); store.set('want', S.want); load(); } };
 
   // ---------- СТРАТЕГИ БҮТЭЭГЧ ----------
   // Нөхцөлийг монгол өгүүлбэрийн дарааллаар: [EMA 20] [EMA 50] [-ыг дээш огтолбол]
@@ -313,7 +332,7 @@
     <button class="add" data-add="${g}">Дүрэм нэмэх</button></section>`;
   };
   function renderStrat() {
-    const mine = store.get('mine', []), c = cfg(), st = S.strat;
+    const mine = mineList(), c = cfg(), st = S.strat;
     const n = (k, t, v, tip = '') => `<label title="${tip}">${t}<input type="number" step="any" min="0" data-c="${k}" value="${v}"></label>`;
     $('strat').innerHTML = `<div class="phead"><h2>Стратеги турших</h2><button class="x" data-panel="" aria-label="Хаах">×</button></div>
       <p class="about" style="margin-top:0">Дүрмээ бичээд өнгөрсөн ханш дээр ажиллуулж үзнэ. Бодит арилжаа хийхгүй.</p>
@@ -349,7 +368,7 @@
   $('strat').addEventListener('change', e => {
     if (e.target.id !== 'preset' || !e.target.value) return;
     const [k, i] = [e.target.value[0], +e.target.value.slice(1)];
-    S.strat = clone(k === 's' ? STRATS[i] : store.get('mine', [])[i]); renderStrat(); later();
+    S.strat = clone(k === 's' ? STRATS[i] : mineList()[i]); renderStrat(); later();
   });
   $('strat').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -357,10 +376,10 @@
     else if (b.dataset.del) { const [g, i] = b.dataset.del.split('.'); S.strat[g].rules.splice(+i, 1); }
     else if (b.id === 'saveSt') {
       const name = await ask('Стратегийн нэр', 'Хадгалах', S.strat.name); if (!name) return;
-      const mine = store.get('mine', []).filter(x => x.name !== name);          // ижил нэртэйг дарж бичнэ
+      const mine = mineList().filter(x => x.name !== name);          // ижил нэртэйг дарж бичнэ
       S.strat.name = name; if (!STRATS.some(x => x.about === S.strat.about && x.name === name)) S.strat.about = 'Миний хадгалсан стратеги';
       store.set('mine', [...mine, clone(S.strat)]);
-    } else if (b.id === 'delSt') { if (!await ask(`"${S.strat.name}" стратегийг устгах уу?`, 'Устгах')) return; store.set('mine', store.get('mine', []).filter(x => x.name !== S.strat.name)); }
+    } else if (b.id === 'delSt') { if (!await ask(`"${S.strat.name}" стратегийг устгах уу?`, 'Устгах')) return; store.set('mine', mineList().filter(x => x.name !== S.strat.name)); }
     else return;
     renderStrat(); later();
   });
@@ -513,7 +532,7 @@
       if (i % 8 === 0) { const o = $('scanOut'); if (o) o.textContent = `${i + 1} / ${list.length}`; await new Promise(r => setTimeout(r)); }
     }
     S.scan = rows.sort((a, b) => b.s.net - a.s.net); S.scanName = S.strat.name;
-    if (S.rtab === 'scan') renderScan();
+    if (S.rtab === 'scan' && S.test && !S.rp) renderScan();  // replay эхэлсэн бол одоогийн дүнг харуулахгүй
   }
   function drawScan() {
     const R = S.scan, o = $('scanOut'); if (!R.length) { o.textContent = 'Тестлэх дата алга.'; return; }
@@ -573,18 +592,22 @@
   }
   // Дурын лаа руу үсэрнэ. Ухрахад тэр цэгээс хойш хийсэн арилжаа цуцлагдана
   function rpGo(k) {
-    const r = S.rp; r.k = Math.max(+$('rpSeek').min, Math.min(S.bars.length, k)); r.max = Math.max(r.max, r.k);
+    const r = S.rp, before = r.k; r.k = Math.max(+$('rpSeek').min, Math.min(S.bars.length, k)); r.max = Math.max(r.max, r.k);
     r.k0 = Math.min(r.k0, r.k);                              // эхлэлээс цааш ухарвал эхлэл өөрөө зөөгдөнө
     const n = r.ev.length; r.ev = r.ev.filter(e => e.k <= r.k);
     if (r.ev.length < n) { rpBuild(); chart.removeOverlay({ groupId: 'rp' }); for (const e of r.ev) rpMark(e); }
-    chart.resetData(); rpInfo();
+    // Хуучин хэсгийг харж байсан бол ухрахад харагдац нь үсрэхгүй
+    const v = chart.getVisibleRange(), away = v.to < before - 1;
+    chart.resetData();
+    if (away) chart.scrollByDistance((chart.getVisibleRange().realTo - v.realTo) * chart.getBarSpace().bar, 0);
+    rpInfo();
   }
   const rpBack = () => { rpStop(); rpGo(S.rp.k - 1); };
   const rpStop = () => { if (S.rp) { clearInterval(S.rp.id); S.rp.id = 0; } $('rpPlay').textContent = 'Тоглуулах'; $('rpRev').textContent = 'Ухраах'; };
   // Тоглуулах: dir=1 урагш, -1 хойш
   function rpPlay(dir) {
     rpStop(); const r = S.rp; r.dir = dir; $(dir > 0 ? 'rpPlay' : 'rpRev').textContent = 'Зогсоох';
-    r.id = setInterval(() => { if (dir > 0) return rpStep(); if (r.k <= +$('rpSeek').min) return rpStop(); rpGo(r.k - 1); }, 1000 / $('rpSpeed').value);
+    r.id = setInterval(() => { if (document.querySelector('dialog[open]')) return; if (dir > 0) return rpStep(); if (r.k <= +$('rpSeek').min) return rpStop(); rpGo(r.k - 1); }, 1000 / $('rpSpeed').value);
   }
   // Үйлдлийг график дээр тэмдэглэнэ
   const rpMark = e => { const b = S.bars[e.k - 1]; chart.createOverlay({ name: 'simpleAnnotation', groupId: 'rp', lock: true, extendData: e.dir > 0 ? 'Авав' : e.dir < 0 ? 'Short' : 'Хаав', points: [{ timestamp: b.timestamp, value: b.high }] }); };
@@ -639,9 +662,13 @@
   // Ижил товчийг дахин дарвал зогсоно, нөгөөг нь дарвал чиглэл солигдоно
   $('rpPlay').onclick = () => S.rp.id && S.rp.dir > 0 ? rpStop() : rpPlay(1);
   $('rpRev').onclick = () => S.rp.id && S.rp.dir < 0 ? rpStop() : rpPlay(-1);
+  // Товч дарсны дараа гарын товч (сум, Space) буцаад графикт үйлчилнэ
+  $('replay').addEventListener('click', e => e.target.closest('button')?.blur());
+  $('ctype').addEventListener('change', () => $('ctype').blur());
+  $('rpSeek').addEventListener('change', () => $('rpSeek').blur());
   // Гүйлгэгчийг чирэхэд тэр лаа руу очно
   $('rpSeek').oninput = e => { rpStop(); rpGo(+e.target.value); };
-  $('rpSpeed').onchange = () => { if (S.rp?.id) rpPlay(S.rp.dir); }; // явж байхад хурд солино
+  $('rpSpeed').onchange = () => { $('rpSpeed').blur(); if (S.rp?.id) rpPlay(S.rp.dir); }; // явж байхад хурд солино
 
   // ---------- ХУВЬЦАА ХАЙХ ЦОНХ ----------
   // Шууд API-ийн бэлэн жагсаалт. Энд байхгүйг хайлтаар олно
@@ -682,15 +709,15 @@
     } else if (mkt === 'mse') {
       const L = MSE_INDEX.list.filter(x => hit(x.s, x.n));
       const u = String(MSE_INDEX.updated);
-      el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: open.mse.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t}-р ангилал, ${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
+      el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: open.mse.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t}-р ангилал, ${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${S.rp ? '' : `${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small>`}</span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
     } else if (mkt === 'world') {
       const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть, хий' }, u = String(WORLD_INDEX.updated);
       let prev = ''; // шинэ бүлэг эхлэхэд гарчиг тавина
-      el.innerHTML = `<p class="pad mute" style="margin:0">Өдрийн ханш, ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл</p>` + (WORLD_INDEX.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s.replace('^', ''))}</b><span>${esc(x.n)}</span><span style="text-align:right">${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>') + (WORLD_INDEX.list.some(x => x.k === 'stock') ? '' : '<p class="pad mute">АНУ-ын хувьцааг "Шууд API", криптог "Крипто live" табаас нээнэ.</p>') + ('<p class="pad mute">Жагсаалтад байхгүй хэрэгслийг "Шууд API" эсвэл "Миний файл"-аар нээнэ.</p>');
+      el.innerHTML = `<p class="pad mute" style="margin:0">Өдрийн ханш, ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл</p>` + (WORLD_INDEX.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s.replace('^', ''))}</b><span>${esc(x.n)}</span><span style="text-align:right">${S.rp ? '' : `${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small>`}</span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>') + (WORLD_INDEX.list.some(x => x.k === 'stock') ? '' : '<p class="pad mute">АНУ-ын хувьцааг "Шууд API", криптог "Крипто live" табаас нээнэ.</p>') + ('<p class="pad mute">Жагсаалтад байхгүй хэрэгслийг "Шууд API" эсвэл "Миний файл"-аар нээнэ.</p>');
     } else if (mkt === 'mt5') {
       const KIND = { fx: 'Валют', metal: 'Металл', oil: 'Нефть, хий', index: 'Индекс', stock: 'АНУ-ын хувьцаа' }, I = INDEX.mt5, ym = d => `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}`;
       let prev = '';                                         // шинэ бүлэг эхлэхэд гарчиг тавина
-      el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 1 цаг ${ym(x.h1)}-аас, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
+      el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 1 цаг ${ym(x.h1)}-аас, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${S.rp ? '' : `${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small>`}</span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
     } else if (mkt === 'live') {
 const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1].length), have = new Set(hits.flatMap(x => x[1].map(y => y[0])));
       const btn = x => `<button class="item" data-s="${esc(x[0])}"><b>${esc(x[0])}</b><span style="grid-column:2/4">${esc(x[1])}</span></button>`;
@@ -724,10 +751,10 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
       };
     }
   }
-  function pick(m, s) { S.m = m; S.sym = s; S.tf = matchTf(m); S.from = S.to = ''; $('symDlg').close(); renderStrat(); load(); }
+  async function pick(m, s) { if (!await leaveReplay()) return; S.m = m; S.sym = s; S.tf = matchTf(m); S.from = S.to = ''; $('symDlg').close(); renderStrat(); load(); }
   $('symBtn').onclick = () => { mkt = 'all'; $('symQ').value = ''; $('symDlg').showModal(); renderList(); };
   $('symQ').oninput = renderList;
-  $('symQ').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('symList').querySelector('[data-s]')?.click(); } }; // Enter = эхний илэрц
+  $('symQ').onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); return $('symDlg').close(); } if (e.key === 'Enter') { e.preventDefault(); $('symList').querySelector('[data-s]')?.click(); } }; // Enter = эхний илэрц
   $('mktTabs').onclick = e => { if (e.target.dataset.m) { mkt = e.target.dataset.m; renderList(); } };
   $('symList').onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -801,6 +828,7 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
     document.body.dataset.panel = S.panel; document.body.dataset.bottom = S.test || S.rp ? 'on' : '';
     document.querySelectorAll('#rail [data-panel]').forEach(b => b.setAttribute('aria-pressed', b.dataset.panel === S.panel));
     document.querySelector('#results .tabs').hidden = !!S.rp; document.body.classList.toggle('rp', !!S.rp);
+    $('mktBtn').disabled = !!S.rp;                            // зах зээлийн цонх өнөөдрийн ханшийг харуулдаг тул replay-д хаана
     requestAnimationFrame(() => { chart.resize(); if (S.test && S.rtab === 'sum') drawEq(); });
   }
   document.addEventListener('click', e => {
@@ -851,7 +879,7 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
   if (link.get('k')) {
     store.set('vk', link.get('k'));
     if (link.get('t')) store.set('tdkey', link.get('t'));
-    try { const f = JSON.parse(link.get('f') || '[]'); if (f.length) { S.favs = f; store.set('favs', f); } } catch { /* жагсаалт эвдэрсэн бол алгасна */ }
+    try { const f = goodFavs(JSON.parse(link.get('f') || '[]')); if (f?.length) { S.favs = f; store.set('favs', f); } } catch { /* жагсаалт эвдэрсэн бол алгасна */ }
     history.replaceState(null, '', location.pathname + location.search);
   }
   async function start() {
@@ -859,7 +887,7 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
     const vk = !window.claude && store.get('vk', '');
     if (vk) try { INDEX.mt5 = await Data.vaultOpen(vk); store.set('mt5idx', INDEX.mt5); } catch { INDEX.mt5 = store.get('mt5idx', INDEX.mt5); }
     // Хадгалсан хувьцаа жагсаалтаас алга болсон бол АПУ-г нээнэ
-    if (!TFS[S.m] || (INDEX[S.m] && !meta())) {
+    if (!TFS[S.m] || typeof S.sym !== 'string' || (INDEX[S.m] && !meta())) {
       if (MSE_INDEX.list.length) { S.m = 'mse'; S.sym = 'APU'; S.tf = 'D'; }
       else { S.m = 'crypto'; S.sym = 'BTCUSDT'; S.tf = '1d'; }  // МХБ-гүй хувилбар Bitcoin-оос эхэлнэ
     }
@@ -877,6 +905,11 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
   addEventListener('DOMContentLoaded', start);
   // Утсанд нээх: QR кодыг утасны камераар уншуулахад түлхүүр, жагсаалт бүгд шилжинэ
   $('phoneBtn').hidden = !!window.claude;
+  // Утсан дээр ховор хэрэглэх товчнуудыг "Бусад" цэсэнд хураана
+  const phone = matchMedia('(max-width:900px)'), more = document.querySelector('.tools.end');
+  const fit = () => phone.matches ? more.prepend($('ctype')) : document.querySelector('.tools').prepend($('ctype'));
+  phone.addEventListener('change', fit); fit();
+  document.addEventListener('click', e => { const o = !!e.target.closest('#moreBtn') && !more.classList.contains('open'); if (e.target.closest('#ctype')) return; more.classList.toggle('open', o); $('moreBtn').setAttribute('aria-expanded', o); });
   $('phoneBtn').onclick = () => {
     const p = new URLSearchParams({ k: store.get('vk', ''), t: store.get('tdkey', ''), f: JSON.stringify(S.favs) });
     const q = qrcode(0, 'L'); q.addData(location.origin + location.pathname + '#' + p); q.make();

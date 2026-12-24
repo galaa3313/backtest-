@@ -154,13 +154,25 @@ dialog.wide{width:min(1180px,96vw);max-height:92dvh}
 #mktBody th [aria-pressed=true]{background:none;color:var(--blue)}
 #idx{width:100%;height:190px;display:block}
 
+/* Дата ачаалагдаагүй үед голд гарах мэдэгдэл */
+#notice.big{left:50%;right:auto;bottom:auto;top:38%;transform:translateX(-50%);width:min(340px,86%);border:1px solid var(--line);border-radius:8px;background:var(--pane);padding:16px;text-align:center;pointer-events:auto;font-size:14px}
+#notice.big button{display:block;margin:12px auto 0}
+#moreBtn{display:none!important}
 #testPill{display:none;position:absolute;z-index:4;left:10px;bottom:34px;background:var(--field);border-color:var(--line);font-size:13px;padding:4px 10px}
 /* УТАС: нэг удаад нэг дэлгэц, доод цэсээр шилжинэ */
 #mnav{display:none}
 @media (max-width:900px){
-  #top{overflow-x:auto;gap:4px}#top>*{flex:none}
+  #top{gap:2px;padding:0 4px}#top>*{flex:none}#top button{min-height:42px}#moreBtn{display:flex!important;order:4}
+  #tfs{flex:1 1 0!important;overflow-x:auto;scrollbar-width:none}#tfs button{flex:none}
+  #indBtn,#repBtn{font-size:0;gap:0!important;padding:0 10px}
+  .tools.end{display:none;position:absolute;z-index:9;right:6px;top:46px;background:var(--pane);border:1px solid var(--line);border-radius:8px;padding:6px;gap:4px}.tools.end.open{display:flex}
   .brand,.sep{display:none}
-  #ctype{order:9;width:92px}.tools{order:2}.tools.end{order:3;margin:0}
+  #ctype{width:100px}.tools{order:2}.tools.end{margin:0}
+  #foot button{min-height:40px}#symBtn{padding:0 6px}
+  /* Replay удирдлага хоёр мөрөнд: дээр нь товч, доор нь мэдээлэл */
+  #replay{padding:4px 8px;gap:5px}#rpRev{display:none}#replay button{min-height:40px;padding:0 9px}#rpBuy,#rpSell,#rpShort,#rpPlay{flex:1}
+  #rpInfo{order:3;flex:1 1 48%;white-space:normal;font-size:12.5px;padding:0}#rpSpeed{order:4;width:66px}#rpEnd{order:5;margin:0}
+  body.rp #foot{display:none}
   body[data-panel=strat] #testPill{display:block}body.rp #testPill{display:none}
   main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
   #rail{display:none!important}

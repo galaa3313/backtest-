@@ -48,7 +48,7 @@
   let drag = null, press = null, hover = null, eat = false;  // чирэлт, дарсан цэг, хулганын доорх зураас, графикаас нуух үйлдэл
   let hidden = false, touch = false, magnet = store.get('draw.magnet', 0), lockAll = store.get('draw.lock', 0);
   const last = { ...store.get('draw.last', {}) };            // бүлэг бүрд хамгийн сүүлд хэрэглэсэн хэрэгсэл
-  const fresh = new Set();                                   // энэ replay дотор зурсан буюу зассан зураасууд
+  const fresh = new Map();                                   // энэ replay дотор зурсан буюу зассан зураасууд
   const hist = new Map();                                    // хэрэгсэл тус бүрийн буцаах, дахин хийх түүх
   const find = id => items.find(o => o.id === id), sel = () => find(S.sel);
   const locked = o => !!(o.lock || lockAll);
@@ -175,7 +175,7 @@
   let ver = 0;                                               // дугаар өөрчлөгдөхөд сан дахин зурна
   const redraw = o => o && chart.overrideOverlay({ id: o.id, extendData: { v: ++ver } });
   // Replay-д хараахан болоогүй өдөр дээр зурсан зүйл ирээдүйг сануулах тул тэр өдөр хүртэл нууна
-  const visible = o => { if (hidden) return false; if (!S.rp || fresh.has(o.id)) return true; const t = S.bars[S.rp.k - 1]?.timestamp; return o.points.every(p => p.timestamp <= t); };
+  const visible = o => { if (hidden) return false; if (!S.rp || S.rp.k >= (fresh.get(o.id) ?? Infinity)) return true; const t = S.bars[S.rp.k - 1]?.timestamp; return o.points.every(p => p.timestamp <= t); };
   const add = o => chart.createOverlay({ id: o.id, name: reg(o.name), groupId: 'user', lock: true, visible: visible(o), points: o.points.map(p => ({ ...p })), extendData: { v: ++ver } });
   const move = (o, pts) => { o.points = pts; chart.overrideOverlay({ id: o.id, points: pts.map(p => ({ ...p })), extendData: { v: ++ver } }); };
   function apply() {
@@ -186,7 +186,7 @@
     chart.removeOverlay({ groupId: 'user' }); hover = null;
     const ids = new Set();
     // Танихгүй нэртэй, цэг нь дутуу мөрийг алгасана. Дугааргүй хуучин зураасанд дугаар өгнө
-    items = (Array.isArray(list) ? list : []).filter(o => T[o?.name] && o.points?.length >= (T[o.name].n > 1 ? 2 : 1)).map(o => ({ ...o, id: o.id && !ids.has(o.id) ? (ids.add(o.id), o.id) : uid() }));
+    items = (Array.isArray(list) ? list : []).filter(o => T[o?.name] && o.points?.length >= (T[o.name].n > 1 ? 2 : 1) && o.points.every(p => p && Number.isFinite(p.timestamp) && Number.isFinite(p.value))).map(o => ({ ...o, id: o.id && !ids.has(o.id) ? (ids.add(o.id), o.id) : uid() }));
     items.forEach(add); if (!sel()) S.sel = null; renderBar(); renderTools();
   }
   const uid = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -195,7 +195,7 @@
   const dump = () => JSON.stringify(items.map(o => ({ id: o.id, name: o.name, extendData: o.extendData, points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })), style: o.style, lock: o.lock || undefined })));
   // Өөрчлөлт бүрийн дараа дуудна: хадгалаад, өмнөх байдлыг буцаах жагсаалтад нэмнэ
   function commit(o) {
-    if (S.rp && o) fresh.add(o.id);
+    if (S.rp && o) fresh.set(o.id, S.rp.k);
     const h = hist.get(key), now = dump(); if (!h || now === h.cur) return;
     h.u.push(h.cur); if (h.u.length > 100) h.u.shift(); h.r = []; h.cur = now; store.set(key, JSON.parse(now)); renderTools();
   }
@@ -274,7 +274,7 @@
   function begin(p, q) {
     cur = { id: uid(), name: tool, points: tool === 'brush' ? [atFree(p.x, p.y)] : T[tool].n > 1 ? [q, q] : [q], i: 1, down: p, one: true };
     if (isPos(tool)) cur.points = plan(p, p);
-    if (S.rp) fresh.add(cur.id);                             // replay дотор зурж байгаа нь ирээдүй рүү сунасан ч харагдана
+    if (S.rp) fresh.set(cur.id, S.rp.k);                             // replay дотор зурж байгаа нь ирээдүй рүү сунасан ч харагдана
     add(cur);
   }
   // Позицын анхны хэмжээ: дарахад бэлэн хэмжээ, чирэхэд чирсэн цэг нь зорилт болно. Эрсдэл нь ашгийн тал
@@ -307,7 +307,7 @@
   // Хуулбарыг жаахан доор, баруун талд нь тавина
   function duplicate(o) {
     const c = coords(o), w = Math.max(1, Math.round(16 / chart.getBarSpace().bar)) * chart.getBarSpace().bar, n = { ...Laa.clone(o), id: uid(), lock: undefined };
-    n.points = shift(o, c, w, 18); if (S.rp) fresh.add(n.id); items.push(n); add(n); select(n.id); commit(n);
+    n.points = shift(o, c, w, 18); if (S.rp) fresh.set(n.id, S.rp.k); items.push(n); add(n); select(n.id); commit(n);
   }
   // Бүх цэгийг dx, dy цэгээр зөөнө
   const shift = (o, c, dx, dy) => c.map(a => o.name === 'brush' ? atFree(a.x + dx, a.y + dy) : at(a.x + dx, a.y + dy, 0));
@@ -397,7 +397,7 @@
     else if (d === 'magnet') { magnet = magnet ? 0 : 1; store.set('draw.magnet', magnet); renderTools(); }
     else if (d === 'lock') { lockAll = lockAll ? 0 : 1; store.set('draw.lock', lockAll); apply(); renderTools(); renderBar(); }
     else if (d === 'hide') { hidden = !hidden; if (hidden) arm(null); apply(); renderTools(); }
-    else if (d === 'clear') { arm(null); const k = key; if (await ask(`Энэ график дээрх ${items.length} зураасыг бүгдийг нь устгах уу?`, 'Устгах') && k === key) { rebuild([]); commit(); } }
+    else if (d === 'clear') { arm(null); const k = key; if (await ask(`${S.rp ? 'Replay-д одоо харагдахгүй байгааг оролцуулаад энэ' : 'Энэ'} график дээрх ${items.length} зураасыг бүгдийг нь устгах уу?`, 'Устгах') && k === key) { rebuild([]); commit(); } }
   };
 
   // ---------- СОНГОСОН ЗУРААСНЫ МӨР ----------

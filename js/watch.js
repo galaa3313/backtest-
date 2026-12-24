@@ -46,7 +46,7 @@
   // ---------- ЖАГСААЛТУУД ----------
   // Эхний жагсаалт нь S.favs өөрөө (QR код утас руу үүнийг дамжуулна). Бусад нь lists дотор
   const saved = store.get('lists', {});
-  const W = { own: saved.own || 'Миний жагсаалт', more: Array.isArray(saved.more) ? saved.more : [], cur: saved.cur || 'own', sort: '', edit: false, add: false, open: store.get('wopen', 1), split: store.get('wsplit', 46) };
+  const W = { own: saved.own || 'Миний жагсаалт', more: Array.isArray(saved.more) ? saved.more.filter(l => l?.id && Array.isArray(l.items)) : [], cur: saved.cur || 'own', sort: '', edit: false, add: false, open: store.get('wopen', 1), split: store.get('wsplit', 46) };
   const save = () => { store.set('lists', { own: W.own, more: W.more, cur: W.cur }); store.set('favs', S.favs); };
   // Бэлэн жагсаалтууд: сонгож үзнэ, засах бол хуулбар үүсгэнэ
   const live = i => LIVE[i][1].map(x => ['live', x[0]]);
