@@ -111,13 +111,13 @@ const Data = (() => {
       oldest: all[0].timestamp, last: all.length < 5000,
     };
   }
-  // Валютын өдөр солигдох цагт (Нью-Йорк 17:00-18:00) зарим эх сурвалж худал урт сүүл өгдөг. Ердийн лааны 3 дахин хэмжээнээс урт сүүлийг тайрна
+  // Валютын өдөр солигдох цагт (Нью-Йорк 17:00-18:00) зарим эх сурвалж худал урт сүүл өгдөг. Ердийн нэг лааны хэмжээнээс урт сүүлийг тайрна
   function trimRoll(bars, step) {
     if (step > 36e5) return bars;
     for (let i = 20; i < bars.length; i++) {
       const b = bars[i], d = new Date(b.timestamp), y = d.getUTCFullYear(), cut = b.timestamp >= sunday(y, 2, 2) && b.timestamp < sunday(y, 10, 1) ? 21 : 22;
       if (d.getUTCHours() !== cut) continue;
-      const max = 3 * bars.slice(i - 20, i).map(x => x.high - x.low).sort((p, q) => p - q)[10]; // өмнөх 20 лааны голч хэмжээ
+      const max = bars.slice(i - 20, i).map(x => x.high - x.low).sort((p, q) => p - q)[10]; // өмнөх 20 лааны голч хэмжээ
       const top = Math.max(b.open, b.close), bot = Math.min(b.open, b.close);
       if (b.high - top > max) b.high = top + max; if (bot - b.low > max) b.low = bot - max;
     }
