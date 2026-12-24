@@ -44,6 +44,10 @@ main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;
 #center{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);gap:6px;min-width:0;min-height:0}
 #chartWrap{position:relative;background:var(--pane);border-radius:6px;min-height:0}
 #chart{position:absolute;inset:0;z-index:0;isolation:isolate}
+/* Шууд API-ийн түүх нэмэх мөр */
+#older{position:absolute;z-index:4;left:12px;bottom:34px;display:flex;gap:10px;align-items:center;background:var(--field);border-radius:6px;padding:4px 6px 4px 12px;font-size:13px}
+#older[hidden]{display:none}
+#older button{padding:5px 10px}
 #notice{position:absolute;z-index:4;left:12px;right:90px;bottom:34px;background:var(--field);border-left:3px solid var(--flame);padding:8px 12px;font-size:13px;pointer-events:none}
 .bar{position:absolute;z-index:5;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;background:var(--pane);border:1px solid var(--blue);border-radius:10px;padding:6px 8px;width:max-content;max-width:96%}
 #rpInfo{padding:0 6px;white-space:nowrap}

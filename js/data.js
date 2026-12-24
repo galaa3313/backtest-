@@ -81,22 +81,68 @@ const Data = (() => {
   }
 
   // Twelve Data API: хэрэглэгчийн өөрийн үнэгүй түлхүүрээр хувьцаа, валютын шинэ ханш татна
-  async function live(sym, interval, key) {
-    if (!key) throw new Error('Эхлээд "Шууд API" хэсэгт үнэгүй түлхүүрээ оруулна уу.');
+  const STEP = { '15min': 9e5, '1h': 36e5, '4h': 144e5, '1day': 864e5, '1week': 6048e5 };
+  // Валютын зах Ням гарагийн 17:00-аас Баасан гарагийн 17:00 хүртэл (Нью-Йорк) нээлттэй. Бусад үеийн лаа жинхэнэ арилжаа биш
+  function closedFx(t, step) {
+    const d = new Date(t), w = d.getUTCDay();
+    if (step > 864e5) return false;                           // 7 хоногийн лаанд хамаагүй
+    if (step === 864e5) return w === 6 || w === 0;            // өдрийн лаа: Бямба, Ням
+    const y = d.getUTCFullYear(), cut = t >= sunday(y, 2, 2) && t < sunday(y, 10, 1) ? 21 : 22, h = d.getUTCHours();
+    return w === 6 || (w === 5 && h >= cut) || (w === 0 && h + step / 36e5 <= cut);
+  }
+  // Нэг хүсэлт = 5000 хүртэл лаа. end өгвөл түүнээс өмнөх хэсгийг авна
+  async function tdPage(sym, interval, key, end) {
     let j;
     try {
-      const r = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sym)}&interval=${interval}&outputsize=5000&order=asc&timezone=UTC&apikey=${encodeURIComponent(key)}`);
+      const r = await fetch(`https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(sym)}&interval=${interval}&outputsize=5000&order=asc&timezone=UTC${end ? '&end_date=' + encodeURIComponent(new Date(end).toISOString().slice(0, 19).replace('T', ' ')) : ''}&apikey=${encodeURIComponent(key)}`);
       j = await r.json();
     } catch { throw new Error('Twelve Data-тай холбогдсонгүй. Интернэтээ шалгана уу.'); }
     if (j.status !== 'ok') {
+      if (end && (j.code === 404 || j.code === 400)) return { bars: [], oldest: 0, last: true }; // түүхийн эхэнд хүрсэн
       // Түгээмэл алдаануудыг ойлгомжтой болгоно
-      if (j.code === 401) throw new Error('Түлхүүр буруу байна. "Шууд API" хэсэгт дахин оруулна уу.');
-      if (j.code === 429) throw new Error('Үнэгүй хязгаар дүүрлээ (минутад 8, өдөрт 800). Түр хүлээгээд дахин оролдоно уу.');
-      throw new Error(`"${sym}" нээгдсэнгүй: ` + (j.message || 'тодорхойгүй алдаа'));
+      const e = j.code === 401 ? 'Түлхүүр буруу байна. "Шууд API" хэсэгт дахин оруулна уу.' : j.code === 429 ? 'Үнэгүй хязгаар дүүрлээ (минутад 8, өдөрт 800). Түр хүлээгээд дахин оролдоно уу.' : `"${sym}" нээгдсэнгүй: ` + (j.message || 'тодорхойгүй алдаа');
+      throw Object.assign(new Error(e), { code: j.code });
     }
-    const step = { '15min': 9e5, '1h': 36e5, '4h': 144e5, '1day': 864e5, '1week': 6048e5 }[interval];
-    return j.values.map(v => ({ timestamp: Date.parse(v.datetime.replace(' ', 'T') + (v.datetime.length > 10 ? 'Z' : 'T00:00:00Z')), open: +v.open, high: +v.high, low: +v.low, close: +v.close, volume: v.volume == null ? null : +v.volume }))
-      .filter(b => b.close > 0 && b.timestamp + step <= Date.now()); // хаагдаагүй сүүлийн лааг хасна
+    const step = STEP[interval], fx = sym.includes('/') && !/digital|crypto/i.test(j.meta?.type || '') && !/^(BTC|ETH|BNB|SOL|XRP|ADA|DOGE|LTC)\//.test(sym);
+    const all = j.values.map(v => ({ timestamp: Date.parse(v.datetime.replace(' ', 'T') + (v.datetime.length > 10 ? 'Z' : 'T00:00:00Z')), open: +v.open, high: +v.high, low: +v.low, close: +v.close, volume: v.volume == null ? null : +v.volume }));
+    return {
+      bars: all.filter(b => b.close > 0 && b.timestamp + step <= Date.now() && !(fx && closedFx(b.timestamp, step))), // хаагдаагүй сүүлийн лаа, хаалттай үеийг хасна
+      oldest: all[0].timestamp, last: all.length < 5000,
+    };
+  }
+  // Хоёр хэсгийг огноогоор нь давхардалгүй нийлүүлнэ. Давхардвал b (шинэ) нь ялна
+  const join = (a, b) => [...new Map([...a, ...b].map(x => [x.timestamp, x])).values()].sort((x, y) => x.timestamp - y.timestamp);
+  const TD = '~td|';                                          // хөтчийн санд хадгалах нэрийн угтвар
+
+  // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
+  async function live(sym, interval, key) {
+    if (!key) throw new Error('Эхлээд "Шууд API" хэсэгт үнэгүй түлхүүрээ оруулна уу.');
+    const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
+    let r = { bars: p.bars, oldest: p.oldest, last: p.last };
+    if (old && p.bars.length) {
+      // Залгах боломжтой эсэх: хооронд нь завсаргүй, давхцсан лаанууд ижил үнэтэй байх (хувьцаа хуваагдвал үнэ нь өөрчлөгддөг)
+      const now = new Map(p.bars.map(b => [b.timestamp, b.close])), same = old.bars.filter(b => now.has(b.timestamp));
+      if (same.length && same.every(b => Math.abs(b.close / now.get(b.timestamp) - 1) < .02)) r = { bars: join(old.bars, p.bars), oldest: Math.min(old.oldest, p.oldest), last: old.last || p.last };
+    }
+    files.put(id, r).catch(() => {});                         // хадгалж чадаагүй ч график ажиллана
+    return r;
+  }
+  // Хуучин түүхийг хэд хэдэн хүсэлтээр нэмж татна. Хязгаарт хүрвэл татаж амжсанаа хадгална
+  async function older(sym, interval, key, pages, onStep) {
+    const id = TD + sym + '|' + interval;
+    let r = await files.get(id); if (!r) r = await live(sym, interval, key);
+    let limit = false;
+    for (let i = 0; i < pages && !r.last; i++) {
+      onStep(i + 1, pages);
+      let p;
+      try { p = await tdPage(sym, interval, key, r.oldest); }
+      catch (e) { if (e.code === 429) { limit = true; break; } if (i) break; throw e; }
+      // Огноо ахихгүй бол цааш түүх байхгүй гэсэн үг
+      const stuck = !p.last && p.oldest >= r.oldest;
+      r = { bars: join(p.bars, r.bars), oldest: Math.min(r.oldest, p.oldest || r.oldest), last: p.last || stuck };
+    }
+    await files.put(id, r).catch(() => {});
+    return { ...r, limit };
   }
 
   // Binance-ээс сүүлийн ~4000 лааг хуудаслаж татна
@@ -211,11 +257,11 @@ const Data = (() => {
     return new Promise((ok, no) => { const r = fn(d.transaction('csv', mode).objectStore('csv')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   };
   const files = {
-    list: () => tx('readonly', s => s.getAllKeys()),
+    list: () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => !x.startsWith(TD))), // API-ийн түүхийг файлын жагсаалтад харуулахгүй
     get: k => tx('readonly', s => s.get(k)),
     put: (k, v) => tx('readwrite', s => s.put(v, k)),
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, live, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, live, older, crypto, stream, pairs, parseCSV, group, files, day };
 })();

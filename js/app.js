@@ -166,13 +166,13 @@
     if (S.rp) endReplay(false);
     pickReplay(false);
     if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = { crypto: '1d', live: '1day' }[S.m] || 'D';
-    renderTop(); notice('Датаг ачаалж байна');
+    renderTop(); notice('Датаг ачаалж байна'); $('older').hidden = true;
     try {
       let bars;
       if (S.m === 'mse') bars = Data.group(await Data.mse(S.sym), S.tf);
       else if (S.m === 'world') bars = Data.group(await Data.world(S.sym), S.tf);
       else if (S.m === 'mt5') bars = await Data.mt5(S.sym, S.tf);
-      else if (S.m === 'live') bars = await Data.live(S.sym, S.tf, store.get('tdkey', ''));
+      else if (S.m === 'live') { const r = await Data.live(S.sym, S.tf, store.get('tdkey', '')); bars = r.bars; S.tdLast = r.last; }
       else if (S.m === 'crypto') bars = await Data.crypto(S.sym, S.tf);
       else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
       if (seq !== S.seq) return;
@@ -183,7 +183,7 @@
       if (seq !== S.seq) return;
       S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message); return;
     }
-    show(); renderTop(); runTest(); restoreDraw(); startLive();
+    show(); renderTop(); runTest(); restoreDraw(); startLive(); olderBar();
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
@@ -205,6 +205,21 @@
     }, on => { S.on = on; renderQuote(); });
   }
   const notice = t => { $('notice').textContent = t; $('notice').hidden = !t; };
+  // Шууд API: хэдэн оноос хойших түүх байгааг хэлж, хуучныг нь нэмж татах товч гаргана
+  function olderBar(msg = '') {
+    const el = $('older'); el.hidden = S.m !== 'live' || !!S.rp || !S.bars.length; if (el.hidden) return;
+    el.innerHTML = `<span>${msg || `${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш, ${num(S.bars.length, 0)} лаа`}</span>${S.tdLast ? '' : '<button class="ghost" id="olderGo">Хуучин түүх нэмэх</button>'}`;
+    if ($('olderGo')) $('olderGo').onclick = async () => {
+      const seq = S.seq, sym = S.sym, tf = S.tf; $('olderGo').disabled = true;
+      try {
+        // 6 хүсэлт: минутын 8 эрхээс 2-ыг нь өөр хэрэгсэл нээхэд үлдээнэ
+        const r = await Data.older(sym, tf, store.get('tdkey', ''), 6, (i, n) => { if (seq === S.seq) $('olderGo').textContent = `Татаж байна ${i} / ${n}`; });
+        if (seq !== S.seq || S.rp) return;                    // энэ хооронд өөр хэрэгсэл нээсэн бол дэлгэцийг өөрчлөхгүй
+        S.bars = r.bars; S.tdLast = r.last; show(); renderTop(); runTest(); restoreDraw();
+        olderBar(r.limit ? 'Минутын хязгаарт хүрлээ. Нэг минутын дараа үргэлжлүүлнэ үү' : r.last ? 'Түүхийн эхэнд хүрлээ: ' + date(r.bars[0].timestamp).slice(0, 10) : '');
+      } catch (e) { if (seq === S.seq) olderBar(esc(e.message)); }
+    };
+  }
 
   // Лааг графикт гаргана
   function show() {
@@ -575,7 +590,7 @@
     S.rp = { k, k0: k, id: 0, ev: [], max: k }; rpBuild();
     $('rpSeek').max = S.bars.length; $('rpSeek').min = Math.min(30, k);
     chart.removeIndicator({ name: 'TRADES' });               // ирээдүйн арилжааны тэмдгийг нууна
-    $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
+    $('older').hidden = true; $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
     $('rpShort').hidden = S.m === 'mse';                     // МХБ-д зөвхөн авах тал
     chart.resetData(); rpInfo(); $('quote').textContent = ''; tab('chart');
   }
@@ -641,7 +656,7 @@
   }
   function endReplay(redraw = true) {
     rpStop(); S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' });
-    if (redraw) { notice(''); show(); renderTop(); runTest(); startLive(); }
+    if (redraw) { notice(''); show(); renderTop(); runTest(); startLive(); olderBar(); }
   }
   $('repBtn').onclick = () => S.rp ? endReplay() : pickReplay(!S.pick);
   $('rpCancel').onclick = () => pickReplay(false);
