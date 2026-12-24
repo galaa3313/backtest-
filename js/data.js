@@ -53,32 +53,63 @@ const Data = (() => {
     return WORLD_DATA[sym].map(r => r.length === 2 ? { timestamp: day(r[0]), open: r[1], high: r[1], low: r[1], close: r[1], volume: null } : { timestamp: day(r[0]), open: r[1], high: r[2], low: r[3], close: r[4], volume: r[5] });
   }
 
-  // MT5-аас гаргасан түүх. Файлд 15 минутын лаа, түүнээс өмнөх үед нь 1 цагийн лаа байгаа, бусад хугацааг эндээс нэгтгэнэ
-  // Брокерын цаг: АНУ-ын зуны цагт UTC+3, өвөл UTC+2. 2026 оны 11 сараас өвөл ч UTC+3 болсон
+  // MT5-аас гаргасан түүх. Файлд d = өдрийн, q = 4 цагийн, h = 1 цагийн, m = 15 минутын лаа дараалан залгаастай
+  // Брокерын цаг: АНУ-ын зуны цагт UTC+3, өвөл UTC+2. MOT Capital (z=0) 2026 оны 11 сараас өвөл ч UTC+3 болсон
   const sunday = (y, m, n) => { const d = new Date(Date.UTC(y, m, 1)).getUTCDay(); return Date.UTC(y, m, 1 + (7 - d) % 7 + (n - 1) * 7); };
-  const brokerShift = t => { const y = new Date(t).getUTCFullYear(); return t >= Date.UTC(2026, 10, 1) || (t >= sunday(y, 2, 2) && t < sunday(y, 10, 1)) ? 108e5 : 72e5; };
+  const usSummer = t => { const y = new Date(t).getUTCFullYear(); return t >= sunday(y, 2, 2) && t < sunday(y, 10, 1); };
+  const brokerShift = (t, z) => (!z && t >= Date.UTC(2026, 10, 1)) || usSummer(t) ? 108e5 : 72e5;
   const mt5Job = {};
-  async function mt5(sym, tf = 'D') {
-    if (!window.MT5_DATA?.[sym]) await (mt5Job[sym] ||= loadScript(`data/mt5/${sym}.js`).catch(e => { delete mt5Job[sym]; throw e; }));
-    const { k, h, m } = MT5_DATA[sym], step = { '15m': 9e5, '1h': 36e5, '4h': 144e5 }[tf] || 864e5, out = [];
+  // tail: MT5-ын сүүлчийн лаанаас хойшхи лаанууд (Twelve Data-гаас, жинхэнэ цагаар)
+  function decode(D, tf, tail) {
+    const { k, z, u } = D, step = { '15m': 9e5, '1h': 36e5, '4h': 144e5 }[tf] || 864e5, out = [];
     let key = null, end = 0;
-    // Зөрүүгээр бичсэн тоонуудыг сэргээж, сонгосон хугацааны лаанд нэгтгэнэ
+    const put = (t, o, hi, lo, c, v, len) => {
+      const g = Math.floor(t / step) * step; end = t + len;
+      if (g !== key) { key = g; return out.push({ timestamp: g, open: o, high: hi, low: lo, close: c, volume: v }); }
+      const x = out[out.length - 1]; x.high = Math.max(x.high, hi); x.low = Math.min(x.low, lo); x.close = c; x.volume += v;
+    };
+    // Зөрүүгээр бичсэн бүхэл тоонуудыг жинхэнэ ханш болгож сэргээнэ
     const eat = (a, len) => {
       let t = 0, c = 0;
-      for (let i = 0; i < a.length; i += 6) {
+      for (let i = 0; i < (a || []).length; i += 6) {
         t += a[i] * 9e5; const o = c + a[i + 1]; c = o + a[i + 4];
-        const hi = Math.max(o, c) + a[i + 2], lo = Math.min(o, c) - a[i + 3], g = Math.floor(t / step) * step; end = t + len;
-        if (g !== key) { key = g; out.push({ timestamp: g, open: o / k, high: hi / k, low: lo / k, close: c / k, volume: a[i + 5] }); continue; }
-        const x = out[out.length - 1]; x.high = Math.max(x.high, hi / k); x.low = Math.min(x.low, lo / k); x.close = c / k; x.volume += a[i + 5];
+        put(t, o / k, (Math.max(o, c) + a[i + 2]) / k, (Math.min(o, c) - a[i + 3]) / k, c / k, a[i + 5], len);
       }
     };
-    if (tf !== '15m') eat(h, 36e5);                           // 15 минутын график зөвхөн 15 минутын датагаас бүрдэнэ
-    eat(m, 9e5);
-    // Татах үед хаагдаагүй байсан сүүлийн лааг хасна: дохио нь эцсийнх биш
-    if (step < 864e5 ? end < key + step : key >= day(MT5_INDEX.updated)) out.pop();
-    if (step < 864e5) for (const b of out) b.timestamp -= brokerShift(b.timestamp); // цагийн графикийг жинхэнэ цаг руу шилжүүлнэ
-    return group(out, tf);
+    // Сонгосон хугацаанаас том лаатай хэсгийг алгасна: 1 цагийн графикт 4 цагийн лаа орохгүй
+    if (step >= 864e5) eat(D.d, 864e5);
+    if (step >= 144e5) eat(D.q, 144e5);
+    if (step >= 36e5) eat(D.h, 36e5);
+    eat(D.m, 9e5);
+    let now = 0, gap = 0;
+    if (tail) {
+      const from = end;                                       // энэ цэг хүртэл MT5, цааш нь Twelve Data
+      for (const b of tail) {
+        const t = b.timestamp + brokerShift(b.timestamp + 72e5, z); if (t < from) continue;
+        if (!gap) gap = t - from;
+        put(t, b.open, b.high, b.low, b.close, b.volume || 0, step === 9e5 ? 9e5 : 36e5);
+      }
+      now = Date.now() + brokerShift(Date.now(), z);
+    }
+    // Хаагдаагүй байгаа сүүлийн лааг хасна: дохио нь эцсийнх биш
+    if (now ? now < key + step : step < 864e5 ? end < key + step : key >= day(u)) out.pop();
+    if (step < 864e5) for (const b of out) b.timestamp -= brokerShift(b.timestamp, z); // цагийн графикийг жинхэнэ цаг руу шилжүүлнэ
+    return { bars: group(out, tf), gap };
   }
+  async function mt5(sym, tf = 'D') {
+    if (!window.MT5_DATA?.[sym]) await (mt5Job[sym] ||= loadScript(`data/mt5/${sym}.js`).catch(e => { delete mt5Job[sym]; throw e; }));
+    return decode(MT5_DATA[sym], tf).bars;
+  }
+  // Сайтад нэг удаа оруулсан MT5 багц (.laa): хэрэгсэл бүрийг хөтчийн санд хадгална
+  const MT = '~mt|';
+  async function importLaa(file, onStep) {
+    const text = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const L = text.split('\n').filter(Boolean); let n = 0;
+    for (const l of L) { const x = JSON.parse(l); await files.put(MT + x.s, x); onStep?.(++n, L.length); }
+    return n;
+  }
+
+  const mtList = () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => x.startsWith(MT)).map(x => x.slice(MT.length)));
 
   // Twelve Data API: хэрэглэгчийн өөрийн үнэгүй түлхүүрээр хувьцаа, валютын шинэ ханш татна
   const STEP = { '15min': 9e5, '1h': 36e5, '4h': 144e5, '1day': 864e5, '1week': 6048e5 };
@@ -135,6 +166,20 @@ const Data = (() => {
 
   // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
   async function live(sym, interval, key) {
+    // MT5-ын урт түүх оруулсан валют, алт: түүх + шинэ лаа = нэг тасралтгүй график
+    const base = sym.includes('/') && await files.get(MT + sym.replace('/', '')).catch(() => null);
+    if (base) {
+      const tf = { '15min': '15m', '1day': 'D', '1week': 'W' }[interval] || interval, src = tf === '15m' ? '15min' : '1h';
+      let tail = null, note = '';
+      try {
+        if (!key) throw new Error('Түлхүүр оруулбал шинэ ханш нэмэгдэнэ');
+        const p = await tdPage(sym, src, key); tail = p.bars;
+        // MT5-ын түүх хуучирсан бол завсрыг хүртэл өмнөх хуудсыг нэмж татна (дээд тал нь 3)
+        for (let i = 0, o = p; i < 3 && !o.last && o.oldest > day(base.d.u); i++) { o = await tdPage(sym, src, key, o.oldest); tail = join(o.bars, tail); }
+      } catch (e) { note = e.message; }
+      const x = decode(base.d, tf, tail);
+      return { bars: x.bars, oldest: 0, last: true, base: base.x.last, note };
+    }
     if (!key) throw new Error('Үнэгүй түлхүүр хэрэгтэй: дээд талын нэр дээр дараад "Түлхүүр оруулах"-ыг сонгоно уу.');
     const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
     let r = { bars: p.bars, oldest: p.oldest, last: p.last };
@@ -276,11 +321,11 @@ const Data = (() => {
     return new Promise((ok, no) => { const r = fn(d.transaction('csv', mode).objectStore('csv')); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   };
   const files = {
-    list: () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => !x.startsWith(TD))), // API-ийн түүхийг файлын жагсаалтад харуулахгүй
+    list: () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => x[0] !== '~')), // API-ийн түүхийг файлын жагсаалтад харуулахгүй
     get: k => tx('readonly', s => s.get(k)),
     put: (k, v) => tx('readwrite', s => s.put(v, k)),
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
+  return { CRYPTO, mse, world, mt5, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
 })();

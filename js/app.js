@@ -65,6 +65,7 @@
     inds: store.get('inds2', {}),                             // нэмсэн индикаторууд. Анхнаасаа хоосон график
     strat: store.get('strat', null) || clone(STRATS[0]),
     cfg: {}, from: '', to: '', seq: 0, sel: null,
+    mt: store.get('mt', []),                                  // энэ төхөөрөмжид MT5-ын урт түүх нь байгаа хэрэгслүүд
     want: store.get('want', 'D'),                             // хэрэглэгчийн хамгийн сүүлд сонгосон хугацаа
     favs: store.get('favs', [['live', 'XAU/USD'], ['live', 'EUR/USD'], ['live', 'GBP/USD'], ['crypto', 'BTCUSDT'], ['mse', 'APU']]),
   };
@@ -180,7 +181,7 @@
       if (S.m === 'mse') bars = Data.group(await Data.mse(S.sym), S.tf);
       else if (S.m === 'world') bars = Data.group(await Data.world(S.sym), S.tf);
       else if (S.m === 'mt5') bars = await Data.mt5(S.sym, S.tf);
-      else if (S.m === 'live') { const r = await Data.live(S.sym, S.tf, store.get('tdkey', '')); bars = r.bars; S.tdLast = r.last; }
+      else if (S.m === 'live') { const r = await Data.live(S.sym, S.tf, store.get('tdkey', '')); bars = r.bars; S.tdLast = r.last; S.base = r.base; S.note = r.note; }
       else if (S.m === 'crypto') bars = await Data.crypto(S.sym, S.tf);
       else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
       if (seq !== S.seq) return;
@@ -216,6 +217,7 @@
   // Шууд API: хэдэн оноос хойших түүх байгааг хэлж, хуучныг нь нэмж татах товч гаргана
   function olderBar(msg = '') {
     const el = $('older'); el.hidden = S.m !== 'live' || !!S.rp || !S.bars.length; if (el.hidden) return;
+    if (S.base) { const d = String(S.base); el.innerHTML = `<span>${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш. ${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)} хүртэл MT5, цааш Twelve Data${S.note ? '. ' + esc(S.note) : ''}</span>`; return; }
     el.innerHTML = `<span>${msg || `${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш, ${num(S.bars.length, 0)} лаа`}</span>${S.tdLast ? '' : '<button class="ghost" id="olderGo">Хуучин түүх нэмэх</button>'}`;
     if ($('olderGo')) $('olderGo').onclick = async () => {
       const seq = S.seq, sym = S.sym, tf = S.tf; $('olderGo').disabled = true;
@@ -233,7 +235,7 @@
   // Хэрэгслийг хаанаас авахыг программ өөрөө шийднэ: шууд API боломжгүй бол MT5, эсвэл багцалсан дата
   const has = (m, s) => INDEX[m].list.some(x => x.s === s);
   function route(m, s) {
-    if (m === 'live' && (window.claude || !store.get('tdkey', ''))) { const c = s.replace('/', ''); return has('mt5', c) ? ['mt5', c] : has('world', c) ? ['world', c] : window.claude ? null : [m, s]; }
+    if (m === 'live' && (window.claude || !store.get('tdkey', ''))) { const c = s.replace('/', ''); return S.mt.includes(c) ? [m, s] : has('mt5', c) ? ['mt5', c] : has('world', c) ? ['world', c] : window.claude ? null : [m, s]; }
     if (m === 'crypto' && window.claude) return has('world', s) ? ['world', s] : null;
     return m in INDEX && !has(m, s) ? null : [m, s];
   }
@@ -774,7 +776,7 @@
     } else if (mkt === 'mt5') {
       const KIND = { fx: 'Валют', metal: 'Металл', oil: 'Нефть, хий', index: 'Индекс', stock: 'АНУ-ын хувьцаа' }, I = INDEX.mt5, ym = d => `${String(d).slice(0, 4)}-${String(d).slice(4, 6)}`;
       let prev = '';                                         // шинэ бүлэг эхлэхэд гарчиг тавина
-      el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
+      el.innerHTML = `<p class="pad mute" style="margin:0">MT5 брокерын түүх, ${ym(I.updated)}-${String(I.updated).slice(6)} хүртэл</p>` + (I.list.filter(x => hit(x.s, x.n, KIND[x.k])).map(x => { const h = x.k !== prev ? `<h3 class="pad">${KIND[x.k]}</h3>` : ''; prev = x.k; return h + `<button class="item" data-s="${esc(x.s)}"><b>${esc(x.s)}</b><span>${esc(x.n)}<br><small>${ym(x.first)}-аас${I.updated - x.last > 100 ? `, ${ym(x.last)}-д зогссон` : ''}, 1 цаг ${ym(x.h1)}-аас, 15 минут ${ym(x.m15)}-аас</small></span><span style="text-align:right">${num(x.c, x.d)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small></span></button>`; }).join('') || '<p class="pad">Олдсонгүй.</p>');
     } else if (mkt === 'live') {
 const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1].length), have = new Set(hits.flatMap(x => x[1].map(y => y[0])));
       const btn = x => `<button class="item" data-s="${esc(x[0])}"><b>${esc(x[0])}</b><span style="grid-column:2/4">${esc(x[1])}</span></button>`;
@@ -795,12 +797,14 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
       el.innerHTML = (S.pairs ? `<p class="pad mute" style="margin:0">Binance дээрх ${S.pairs.length} хослол, 24 цагийн арилжааны дүнгээр</p>` : '') + L.map(x => `<button class="item" data-s="${esc(x[0])}"><b style="grid-column:1/3">${esc(x[0])}</b><span style="text-align:right">${x.length > 2 ? `${price(x[2])}<br><small class="${cls(x[3])}">${pct(x[3])}</small>` : esc(x[1])}</span></button>`).join('') + (own ? `<button class="item" data-s="${q}"><b style="grid-column:1/4">${q} хослолыг Binance-ээс нээх</b></button>` : '') + '<p class="pad mute">Жагсаалтад байхгүй хослолыг бүтэн нэрээр нь бичнэ үү. Жишээ нь ARBUSDT</p>';
     } else {
       const names = await Data.files.list().catch(() => []);
-      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">CSV файл оруулах<input type="file" id="csvIn" accept=".csv,.txt" multiple hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
+      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">Файл оруулах<input type="file" id="csvIn" accept=".csv,.txt,.laa" multiple hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. MT5-ын урт түүхийг .laa файлаар оруулна. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
         + names.filter(n => hit(n)).map(n => `<div class="row" style="flex-wrap:nowrap"><button class="item" data-s="${esc(n)}"><b style="grid-column:1/4">${esc(n)}</b></button><button data-rm="${esc(n)}" aria-label="Файл устгах">×</button></div>`).join('');
       $('csvIn').onchange = async e => {
 // Олон файлыг нэг дор оруулж болно. Алдаатай файл бусдыг нь зогсоохгүй
-        const bad = []; let last = '';
-        for (const f of e.target.files) try { const bars = Data.parseCSV(await f.text()), n = f.name.replace(/\.[^.]+$/, '').slice(0, 40); await Data.files.put(n, bars); last = n; } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+        const bad = []; let last = '', laaN = 0;
+        for (const f of e.target.files) try { if (/\.laa$/i.test(f.name)) { const n = await Data.importLaa(f, (i, m) => { $('csvErr').className = 'mute'; $('csvErr').textContent = `MT5 түүх хадгалж байна ${i} / ${m}`; }); laaN = n; continue; } const bars = Data.parseCSV(await f.text()), n = f.name.replace(/\.[^.]+$/, '').slice(0, 40); await Data.files.put(n, bars); last = n; } catch (x) { bad.push(`${f.name}: ${x.message}`); }
+        // MT5 багц орвол алтны график руу шууд орно: түүх нь шинэ ханштай автоматаар залгагдана
+        if (laaN) { S.mt = await Data.mtList(); store.set('mt', S.mt); if (!bad.length) return pick('live', 'XAU/USD'); }
         if (last && !bad.length) return pick('csv', last);
         await renderList(); $('csvErr').textContent = bad.join(' ');
       };
