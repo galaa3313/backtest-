@@ -1,0 +1,49 @@
+/* ЗУРАХ ХЭРЭГСЛИЙН ЗАГВАР */
+/* Зүүн багана: доод талын ерөнхий товчнууд ёроолдоо наалдана */
+#draw button{color:var(--ink);flex:none}
+#draw button[aria-pressed=true]{color:var(--blue)}
+.dg{position:relative;flex:none}
+.dsep{width:24px;height:1px;background:var(--line);margin:4px 0;flex:none}
+.dsep.push{margin-top:auto}
+/* Булангийн жижиг сум: бүлгийн бусад хэрэгслийг нээнэ */
+#draw .dc{position:absolute;right:-4px;bottom:-1px;padding:4px;border-radius:4px;color:var(--mute)}
+#draw .dc svg{width:6px;height:6px;fill:currentColor;stroke:none}
+#draw .dc:hover,#draw .dc[aria-expanded=true]{color:var(--blue)}
+
+/* Хажуугийн цэс, өнгө, зузаан сонгох жижиг цонх */
+#drawFly{position:fixed;z-index:50;background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 4px 16px rgb(0 0 0/.16);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto}
+#drawFly.menu{display:grid;min-width:230px}
+#drawFly b{font-weight:500;font-size:13px;color:var(--mute);padding:5px 10px 4px}
+#drawFly.menu button{display:flex;gap:10px;align-items:center;text-align:left;white-space:normal}
+#drawFly svg,#drawBar svg{width:20px;height:20px;flex:none;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#drawFly.pal{display:grid;grid-template-columns:repeat(5,auto)}
+#drawFly.pal button{padding:7px}
+#drawFly.thick{display:grid}
+#drawFly.thick button{padding:0 12px;height:32px;display:flex;align-items:center}
+.sw{display:block;width:18px;height:18px;border-radius:50%}
+.th{display:block;width:22px;background:currentColor;border-radius:3px}
+#drawFly.thick .th{width:64px}
+#drawFly.pal [aria-pressed=true]{outline:2px solid var(--blue);outline-offset:-2px}
+
+/* Сонгосон зураасны мөр: графикийн дээд хэсэгт, голд */
+#drawBar{position:absolute;z-index:6;top:48px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:3px;box-shadow:0 4px 16px rgb(0 0 0/.12);width:max-content;max-width:calc(100% - 16px)}
+#drawBar button{padding:6px;min-width:32px;min-height:32px;display:grid;place-items:center}
+#drawBar span{padding:0 8px;font-size:13px}
+#drawBar [data-b=stop]{padding:4px 10px;color:var(--blue)}
+
+/* Зурж байх үед огтлолцсон курсор, зураас дээр очиход гар */
+#chartWrap.drawing #chart{user-select:none;-webkit-user-select:none}
+#chartWrap.drawing #chart *{cursor:crosshair!important}
+#chartWrap.over #chart *{cursor:pointer!important}
+
+@media (max-width:900px){
+  /* Утсан дээр хэвтээ мөр: хуруунд таарсан товч */
+  #draw .dsep{width:1px;height:24px;margin:0 4px}
+  #draw>button,.dg>button:first-child{width:42px;height:40px;display:grid;place-items:center}
+  #draw .dc{right:0;bottom:0;pointer-events:none}
+  #drawBar{top:34px}
+  #drawBar button{min-width:42px;min-height:40px}
+  #drawFly.menu button{min-height:44px}
+  #drawFly.pal button{padding:12px}
+  #drawFly.thick button{height:44px}
+}

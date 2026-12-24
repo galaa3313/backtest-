@@ -1,0 +1,49 @@
+/* ИНДИКАТОРЫН СОНГОХ ЦОНХ */
+#indDlg{width:min(620px,96vw);height:min(700px,88dvh);max-height:none}
+#indQ{margin:0 12px 6px;padding:9px 12px;font-size:16px;flex:none}
+#indDlg #indList{display:block;padding:0 6px 12px;overscroll-behavior:contain}
+#indDlg #indList h3{padding:14px 8px 4px;font-size:13px;color:var(--mute)}
+#indDlg svg,#indSet svg{width:18px;height:18px;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* Нэг индикаторын мөр: од, нэр ба тайлбар, төлөв */
+.ind-row{display:flex;align-items:stretch}
+#indDlg #indList .ind-row button{background:none;color:inherit;font-weight:400}
+#indDlg #indList .ind-row button::before{content:none}
+#indDlg #indList .ind-row button:hover{background:var(--field)}
+#indDlg #indList .ind-star{padding:8px 9px;color:var(--mute);display:grid;place-items:center}
+#indDlg #indList .ind-star[aria-pressed=true]{color:var(--gold)}
+#indDlg .ind-star[aria-pressed=true] svg{fill:currentColor}
+#indDlg #indList .ind-add{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;white-space:normal;padding:7px 8px}
+.ind-add span{flex:1;min-width:0}.ind-add b{font-weight:650}
+.ind-add small{display:block;color:var(--mute);font-size:13px;line-height:1.35}
+.ind-add i{font-style:normal;font-size:13px;color:var(--mute);flex:none;border:1px solid var(--line);border-radius:6px;padding:3px 9px}
+.ind-add[aria-pressed=true] i{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
+/* График дээр байгаа индикатор: нүд, тохиргоо, хуулах, арилгах */
+.ind-live{display:flex;align-items:center;gap:2px;padding:0 4px 0 8px;border-bottom:1px solid var(--line)}
+.ind-live b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ind-live.off b{color:var(--mute);font-weight:400}
+.ind-live button{padding:8px;color:var(--mute)}.ind-live button:hover{color:var(--ink)}
+
+/* ТОХИРГООНЫ ЦОНХ: график харагдаж байхаар хажууд, дэвсгэр бараантахгүй */
+#indSet{width:320px;max-width:96vw;max-height:min(620px,80dvh);margin:0;inset:56px 16px auto auto;box-shadow:0 8px 28px rgb(10 20 45/.18)}
+#indSet::backdrop{background:none}
+.ind-form{overflow:auto;padding:0 14px 6px;flex:1;min-height:0}
+.ind-form p{margin:0;color:var(--mute);font-size:13px}.ind-form #indErr{color:var(--dn);padding:4px 0}
+.ind-form h3{font-size:13px;color:var(--mute);padding:14px 0 2px}
+.ind-form label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px}
+.ind-form input[type=number]{width:88px;flex:none}
+.ind-form input[aria-invalid=true]{border-color:var(--dn)}
+.ind-form input[type=color]{width:38px;height:28px;padding:3px;flex:none;cursor:pointer}
+.ind-form label span{display:flex;align-items:center;gap:8px}
+.ind-form input[type=range]{width:120px;padding:0;accent-color:var(--blue)}.ind-form output{min-width:28px;text-align:right}
+.ind-line{display:flex;align-items:center;gap:8px}.ind-line label{flex:1}.ind-line button{padding:6px;color:var(--mute)}
+.ind-foot{display:flex;gap:6px;padding:10px 12px;border-top:1px solid var(--line);flex:none}
+.ind-foot [data-s=def]{margin-right:auto;padding-left:4px;color:var(--mute)}
+
+/* УТАС: лаан дээрх индикаторт доор, доод хэсгийнхэд дээр нээгдэж графикаа халхлахгүй */
+@media (max-width:900px){
+  #indSet{width:100vw;max-width:none;max-height:50dvh;inset:auto 0 0 0;border-radius:12px 12px 0 0;border-width:1px 0 0}
+  #indSet.sub{inset:0 0 auto 0;border-radius:0 0 12px 12px;border-width:0 0 1px}
+  .ind-live button,.ind-line button{padding:11px 9px}
+  .ind-form label{min-height:44px}.ind-form input[type=color]{width:46px;height:34px}
+  .ind-foot button{padding:10px 12px}
+}

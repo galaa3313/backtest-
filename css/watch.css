@@ -1,0 +1,80 @@
+/* ЖАГСААЛТЫН САМБАР: дээр нь жагсаалт, доор нь нээлттэй хэрэгслийн дэлгэрэнгүй */
+body[data-panel=watch] #watch{display:flex;flex-direction:column;overflow:hidden}
+#watch svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#watch small{font-size:12px}
+
+/* Толгой: жагсаалт сонгох, нэмэх, цэс */
+#watch .whead{position:relative;gap:2px;padding:6px 6px 6px 8px;flex:none}
+#wSel{flex:1;font-weight:650;background:none;border-color:transparent;text-overflow:ellipsis}#wSel:hover{background:var(--field)}
+#wSel option,#wSel optgroup{background:var(--pane);color:var(--ink);font-weight:400}
+.whead button{padding:7px}.whead .x{padding:6px 9px}
+#wMenuBtn svg{stroke-width:2.6}
+#wMenu{position:absolute;right:8px;top:100%;z-index:6;display:grid;background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 6px 20px rgb(10 20 45/.18)}
+#wMenu button{text-align:left;padding:8px 12px}
+
+/* Баганын нэр: дарж эрэмбэлнэ */
+#wTop{flex:none}
+.wcols{display:flex;padding:0 8px;border-bottom:1px solid var(--line)}
+.wcols button{font-size:12px;color:var(--mute);padding:4px 6px}.wcols button:last-child{margin-left:auto}
+#watch .wcols [aria-pressed=true]{background:none;color:var(--blue)}.wcols .wown{color:var(--blue)}
+.wed{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.wed input{flex:1}
+
+/* Мөр */
+#wList{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.wrow{display:flex;align-items:center;position:relative}
+.wrow:hover{background:var(--field)}
+.wgo{flex:1;min-width:0;display:flex;gap:8px;align-items:center;text-align:left;border-radius:0;padding:6px 14px}
+.wgo:hover{background:none}.wgo[aria-current=true]{box-shadow:inset 3px 0 var(--blue);background:var(--field)}
+.wn{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:6px;align-items:baseline}
+.wn b{font-weight:600}.wn small{grid-column:1/-1;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.wa{font-style:normal;font-size:11px;color:var(--gold);overflow:hidden;text-overflow:ellipsis}
+#watch .ws svg{width:48px;height:20px;stroke-width:1.3}
+.ws:empty{display:none}
+.wp{min-width:62px;text-align:right;font-weight:550}.wp small{display:block;font-weight:400}
+.wrow>button:not(.wgo){padding:7px;color:var(--mute)}.wrow>button:not(.wgo):hover{color:var(--ink)}
+/* × нь хулгана дээр нь очиход эсвэл засах горимд гарна */
+.wrm{font-size:19px;line-height:1;position:absolute;right:0;top:50%;transform:translateY(-50%);opacity:0;pointer-events:none;background:var(--field)}
+.wrow.ed .wrm{position:static;transform:none;opacity:1;pointer-events:auto;background:none}
+@media (hover:hover){.wrow:hover .wrm,.wrm:focus-visible{opacity:1;pointer-events:auto}.wrow:not(.ed):hover .wgo{padding-right:34px}}
+.wrow.ed .ws{display:none}.wrow.ed .wgo{padding-right:4px}
+/* Чирж байхад хаана буухыг зураасаар заана */
+.wrow.over{box-shadow:inset 0 2px var(--blue)}.wrow.over.low{box-shadow:inset 0 -2px var(--blue)}
+
+/* Нэмэх хайлт */
+.wfind{display:grid;grid-template-columns:78px minmax(0,1fr) 18px;gap:8px;align-items:center;width:100%;text-align:left;border-radius:0;padding:6px 14px}
+.wfind b{overflow:hidden;text-overflow:ellipsis}.wfind span{overflow:hidden;text-overflow:ellipsis}.wfind small{display:block}
+#watch .wfind[aria-pressed=true]{background:none;font-weight:400;color:inherit}.wfind[aria-pressed=true] svg{color:var(--up)}.wfind:not([aria-pressed=true]) svg{color:var(--mute)}
+
+/* Хуваарь */
+#wSplit{flex:none;height:9px;cursor:row-resize;touch-action:none;border-top:1px solid var(--line);position:relative}
+#wSplit::after{content:'';position:absolute;left:50%;top:3px;width:32px;height:3px;margin-left:-16px;border-radius:2px;background:var(--line)}
+#wSplit:hover::after{background:var(--mute)}
+.folded #wSplit,.folded #wBody{display:none}.folded #wInfo{flex:none;border-top:1px solid var(--line)}.folded #wFold svg{transform:rotate(180deg)}
+
+/* Дэлгэрэнгүй */
+#wInfo{flex:0 0 calc(100% - var(--ws,46%));min-height:0;display:flex;flex-direction:column}
+.wih{display:flex;align-items:center;gap:6px;padding:2px 6px 4px 14px;flex:none}
+.wih>div{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wih b{font-size:15px;margin-right:8px}
+#wFold{padding:7px}#wGo{display:none}
+#wBody{overflow:auto;padding:0 14px 16px;min-height:0;overscroll-behavior:contain}
+#wBody p{margin:8px 0;font-size:13px}
+.wbig{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}.wbig b{font-size:26px;font-weight:650;letter-spacing:-.01em;line-height:1.2}.wbig small{flex:1 1 100%}
+.wrange{margin-top:12px;font-size:13px}.wrt{display:flex;justify-content:space-between;gap:8px}.wrt b{font-weight:550}
+.wbar{height:4px;border-radius:2px;background:var(--line);margin:7px 0 5px;position:relative}
+.wbar i{position:absolute;top:-4px;width:4px;height:12px;margin-left:-2px;border-radius:2px;background:var(--blue)}
+.wperf{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;margin-top:14px}
+.wperf div{background:var(--pane);padding:6px 8px}.wperf small{display:block;color:var(--mute)}.wperf b{font-weight:600}
+#wBody dl{font-size:13px}#wBody dt small,#wBody dd small{display:block;color:var(--mute);font-weight:400}
+.wnote{display:block;font-size:13px;font-weight:600;margin-top:14px}.wnote small{font-weight:400}
+#wNote{display:block;width:100%;margin:5px 0 3px;font:inherit;font-weight:400;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:7px 9px;resize:vertical}
+
+/* УТАС: том товч, хаах тэмдэггүй */
+@media (max-width:900px){
+  .wclose{display:none}.whead button{padding:11px}
+  #wGo{display:block}#wFold{padding:11px}
+  .wcols button{padding:8px 6px}.wgo,.wfind{padding-top:9px;padding-bottom:9px}
+  .wrow>button:not(.wgo){padding:13px 11px}
+  #wSplit{height:17px}#wSplit::after{top:7px;width:44px}
+  #wNote{font-size:16px}
+}

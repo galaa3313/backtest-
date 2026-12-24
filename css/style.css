@@ -3,9 +3,9 @@
 @font-face{font-family:Onest;src:url(../fonts/onest-cyrillic.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0301,U+0400-045F,U+2116}
 @font-face{font-family:Onest;src:url(../fonts/onest-latin.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+0000-00FF,U+2000-206F,U+2212}
 
-/* ӨНГӨ: хадаг цэнхэр (үндсэн), галын шар (лааны дөл), өсөлт/уналт */
-:root{--bg:#e9eef6;--pane:#fff;--field:#f1f4f9;--ink:#15213b;--mute:#56657f;--line:#d3dce9;--blue:#1f62d0;--on:#fff;--gold:#a86f00;--flame:#e0a020;--up:#0b8468;--dn:#cc3a31;color-scheme:light}
-:root[data-theme=dark]{--bg:#0f1a30;--pane:#16233d;--field:#20304f;--ink:#e7edf8;--mute:#9dadca;--line:#2b3c5e;--blue:#79aeff;--on:#0f1a30;--gold:#f2bd4b;--flame:#f2bd4b;--up:#35c49f;--dn:#ff7a6f;color-scheme:dark}
+/* ӨНГӨ: график нь гол тул дэвсгэр саармаг, цэнхэр нь зөвхөн сонгогдсон зүйлд */
+:root{--bg:#fff;--pane:#fff;--field:#f0f3f8;--ink:#131a2a;--mute:#5d6a80;--line:#dfe4ec;--blue:#1f62d0;--on:#fff;--gold:#a86f00;--flame:#e0a020;--up:#0b8a6c;--dn:#d63a35;color-scheme:light}
+:root[data-theme=dark]{--bg:#121826;--pane:#121826;--field:#1f2839;--ink:#dbe2ef;--mute:#8c99b0;--line:#283246;--blue:#6ea3ff;--on:#0d1420;--gold:#f2bd4b;--flame:#f2bd4b;--up:#2fb894;--dn:#f26a62;color-scheme:dark}
 
 /* ҮНДСЭН: дэлгэцийг бүтэн эзэлнэ */
 *{box-sizing:border-box}
@@ -22,53 +22,70 @@ h2,h3{margin:0;font-size:15px;font-weight:650}
 .up{color:var(--up)}.dn{color:var(--dn)}.mute{color:var(--mute)}
 
 /* ДЭЭД МӨР */
-#top{display:flex;align-items:center;gap:10px;padding:6px 10px;background:var(--pane);border-bottom:1px solid var(--line)}
-.brand{display:flex;align-items:center;gap:5px;font-size:17px}
-.brand svg{width:22px;height:22px;fill:var(--blue)}.brand .flame{fill:var(--flame)}
-#symBtn{display:flex;gap:8px;align-items:baseline;background:var(--field);border-color:var(--line);max-width:270px;overflow:hidden}
-#symBtn b{font-size:15px}#symName{color:var(--mute);overflow:hidden;text-overflow:ellipsis}
-#quote{white-space:nowrap}#quote b{font-size:15px}
-#tfs{display:flex}
-#tfs button{padding:6px 8px}
-[aria-pressed=true],#tfs [aria-current=true]{color:var(--blue);font-weight:650;background:var(--field)}
-.tools{display:flex;gap:4px;margin-left:auto;align-items:center}
-#themeBtn svg{width:16px;height:16px;fill:currentColor;display:block}
+#top{display:flex;align-items:center;gap:6px;height:44px;padding:0 8px;background:var(--pane);border-bottom:1px solid var(--line);flex:none}
+.brand svg{width:22px;height:22px;fill:var(--blue);display:block;margin:0 6px}.brand .flame{fill:var(--flame)}
+/* Товч доторх зураасан дүрс */
+#top button svg,#rail svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;display:block}
+#top button{display:flex;align-items:center;gap:6px}
+#symBtn b{font-size:15px;font-weight:650}
+.sep{width:1px;height:22px;background:var(--line);flex:none}
+#tfs{display:flex}#tfs button{padding:6px 8px}
+[aria-pressed=true],#tfs [aria-current=true]{color:var(--blue);font-weight:600;background:var(--field)}
+.tools{display:flex;gap:2px;align-items:center}.tools.end{margin-left:auto}
+#ctype{background:none;border-color:transparent}#ctype:hover{background:var(--field)}
 
 /* Live тэмдэг: холбогдсон үед ногоон цэгтэй */
 .live{color:var(--up);font-weight:600}.live::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin:0 5px 0 4px}.live.off{color:var(--gold)}
 
-/* МИНИЙ ЖАГСААЛТ */
-#favs{display:flex;gap:4px;padding:4px 10px;background:var(--pane);border-bottom:1px solid var(--line);overflow-x:auto;flex:none}
-#favs button{padding:5px 11px;font-weight:600}
-#favs [aria-current=true]{background:var(--blue);color:var(--on)}
-#favs #favBtn{font-weight:400;margin-left:4px;background:none;color:var(--mute)}
-/* ГУРВАН БАГАНА */
-main{flex:1;display:grid;grid-template-columns:44px minmax(0,1fr) 340px;gap:6px;padding:6px;min-height:0}
-#draw{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;align-items:center;padding:4px 0;gap:2px;overflow:auto}
-#draw button{padding:7px}#draw svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
-#center{display:grid;grid-template-rows:minmax(0,1.25fr) minmax(0,1fr);gap:6px;min-width:0;min-height:0}
-#chartWrap{position:relative;background:var(--pane);border-radius:6px;min-height:0}
+/* ҮНДСЭН ТОР: зураас | график | самбар | самбарын товч. Хаалттай самбар зай эзлэхгүй */
+main{flex:1;display:grid;grid-template-columns:46px minmax(0,1fr) auto 46px;min-height:0}
+#draw,#rail{display:flex;flex-direction:column;align-items:center;padding:6px 0;gap:2px;background:var(--pane)}
+#draw{border-right:1px solid var(--line);overflow:auto}#rail{border-left:1px solid var(--line)}
+#rail button{padding:8px}
+#draw button{padding:7px}#draw svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#center{display:flex;flex-direction:column;min-width:0;min-height:0}
+#chartWrap{position:relative;flex:1 1 60%;min-height:0}
 #chart{position:absolute;inset:0;z-index:0;isolation:isolate}
-/* Шууд API-ийн түүх нэмэх мөр */
-#older{position:absolute;z-index:4;left:12px;bottom:34px;display:flex;gap:10px;align-items:center;background:var(--field);border-radius:6px;padding:4px 6px 4px 12px;font-size:13px}
-#older[hidden]{display:none}
-#older button{padding:5px 10px}
+#legend{position:absolute;z-index:3;left:10px;top:6px;display:flex;gap:10px;align-items:baseline;pointer-events:none;white-space:nowrap}
+#symName{font-weight:600}#quote{font-size:13px}
+#foot{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);padding:2px 6px;flex:none;font-size:13px}
+#foot button{padding:4px 8px;color:var(--mute)}#foot button:hover{color:var(--ink)}
+#ranges{margin-right:auto;display:flex;flex:none}
+#split{height:5px;flex:none;cursor:row-resize;border-top:1px solid var(--line);touch-action:none}#split:hover{background:var(--blue)}
+#results{flex:1 1 42%}body[data-bottom=""] :is(#results,#split){display:none}
+/* Replay үед доорх дүн агуулгаараа өндөртэй */
+body.rp #results{flex:0 1 auto!important;max-height:34%}
+/* Replay удирдлага: графикийг халхлахгүй, доор нь тусдаа мөр */
+#replay{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;border-top:1px solid var(--line);flex:none}
+#replay button{background:var(--field)}#replay .buy{background:var(--up);color:var(--pane)}#replay .sell{background:var(--dn);color:var(--pane)}
+#rpEnd{margin-left:auto}
+/* Баруун самбар: нэг удаад нэг нь */
+.panel{display:none;width:310px;border-left:1px solid var(--line);background:var(--pane);overflow:auto;min-height:0}
+body[data-panel=strat] #strat,body[data-panel=watch] #watch{display:block}
+.phead{display:flex;justify-content:space-between;align-items:center}
+#watch .phead{padding:8px 6px 8px 14px}
+/* Датаны эх сурвалж, хуучин түүх нэмэх товч */
+#older{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--mute);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}
+#older button{color:var(--blue);border:0}
 #notice{position:absolute;z-index:4;left:12px;right:90px;bottom:34px;background:var(--field);border-left:3px solid var(--flame);padding:8px 12px;font-size:13px;pointer-events:none}
 .bar{position:absolute;z-index:5;left:50%;bottom:34px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;align-items:center;background:var(--pane);border:1px solid var(--blue);border-radius:10px;padding:6px 8px;width:max-content;max-width:96%}
 #rpInfo{padding:0 6px;white-space:nowrap}
 .bar button{background:var(--field)}
-.bar .buy{background:var(--up);color:var(--pane)}.bar .sell{background:var(--dn);color:var(--pane)}
 
 #rpSeek{flex:1 1 100%;min-width:200px;padding:0;accent-color:var(--blue)}
 .picking #chart{outline:2px solid var(--blue);outline-offset:-2px;border-radius:6px}
 
 /* ДҮНГИЙН ХЭСЭГ */
-#results{background:var(--pane);border-radius:6px;display:flex;flex-direction:column;min-height:0}
+#results{background:var(--pane);display:flex;flex-direction:column;min-height:0}
 .tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px;overflow-x:auto;flex:none}
 .tabs button{border-radius:0;border-bottom:2px solid transparent;color:var(--mute);padding:9px 10px}
-.tabs [aria-selected=true]{color:var(--ink);border-color:var(--blue);font-weight:600}
+.tabs [aria-selected=true]{color:var(--ink);border-bottom-color:var(--blue);font-weight:600}
 #rbody{flex:1;overflow:auto;padding:12px 14px;min-height:0}
-.sum{display:grid;grid-template-columns:minmax(250px,1fr) minmax(280px,1.5fr);gap:18px;align-items:start}
+/* Гол тоонууд нэг мөрөнд, босоо зураасаар тусгаарлагдана */
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:12px;border-block:1px solid var(--line)}
+.kpi div{padding:8px 12px;border-left:1px solid var(--line)}.kpi div:first-child{border-left:0;padding-left:0}
+.kpi span{display:block;color:var(--mute);font-size:13px}.kpi b{font-size:17px;font-weight:650}
+.sum{display:grid;grid-template-columns:minmax(280px,1.6fr) minmax(250px,1fr);gap:22px;align-items:start}
 .verdict{font-size:21px;font-weight:650;line-height:1.25;margin:0 0 4px;letter-spacing:-.01em}
 .warn{border-left:3px solid var(--flame);padding:4px 0 4px 10px;margin:8px 0;font-size:13px}
 dl{display:grid;grid-template-columns:1fr auto;gap:0;margin:10px 0 0}
@@ -87,7 +104,7 @@ tr[data-go]{cursor:pointer}tr[data-go]:hover{background:var(--field)}
 .heat td{text-align:center;color:var(--ink);border:1px solid var(--pane)}
 
 /* СТРАТЕГИ: дүрмийг монгол өгүүлбэр шиг уншина */
-#strat{background:var(--pane);border-radius:6px;overflow:auto;padding:12px;min-height:0}
+#strat{padding:8px 14px 16px;width:330px}
 #strat>*+*{margin-top:12px}
 #strat select{width:100%}
 .about{color:var(--mute);margin:6px 0 0;font-size:13px}
@@ -137,28 +154,30 @@ dialog.wide{width:min(1180px,96vw);max-height:92dvh}
 #mktBody th [aria-pressed=true]{background:none;color:var(--blue)}
 #idx{width:100%;height:190px;display:block}
 
-/* УТАС */
+#testPill{display:none;position:absolute;z-index:4;left:10px;bottom:34px;background:var(--field);border-color:var(--line);font-size:13px;padding:4px 10px}
+/* УТАС: нэг удаад нэг дэлгэц, доод цэсээр шилжинэ */
 #mnav{display:none}
 @media (max-width:900px){
-  #top{flex-wrap:wrap;gap:6px;padding:6px 8px}
-  .brand b,#symName{display:none}
-  #symBtn{max-width:none}
-  .tools{width:100%;margin:0;overflow-x:auto}
-  #ctype{min-width:86px}
-  #tfs{margin-left:auto;overflow-x:auto}
-  main{grid-template-columns:minmax(0,1fr);padding:4px}
-  #center{display:contents}
-  #draw{grid-row:1;flex-direction:row;overflow-x:auto;padding:0 4px;height:40px}
-  main{grid-template-rows:minmax(0,1fr)}
-  /* Нэг удаад зөвхөн сонгосон хэсэг харагдана */
-  body[data-tab=chart] main{grid-template-rows:40px minmax(0,1fr)}
-  body:not([data-tab=chart]) :is(#chartWrap,#draw,#tfs,.tools),body:not([data-tab=strat]) #strat,body:not([data-tab=results]) #results{display:none}
-  #mnav{display:grid;grid-template-columns:1fr 1fr 1fr;background:var(--pane);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-  #mnav button{padding:13px 4px;border-radius:0;border-top:2px solid transparent}
-  #mnav [aria-current=true]{color:var(--blue);border-color:var(--blue);font-weight:650}
+  #top{overflow-x:auto;gap:4px}#top>*{flex:none}
+  .brand,.sep{display:none}
+  #ctype{order:9;width:92px}.tools{order:2}.tools.end{order:3;margin:0}
+  body[data-panel=strat] #testPill{display:block}body.rp #testPill{display:none}
+  main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #rail{display:none!important}
+  body[data-tab=chart] main{grid-template-rows:42px minmax(0,1fr)}
+  #draw{flex-direction:row;border:0;border-bottom:1px solid var(--line);overflow-x:auto;padding:0 6px}
+  body[data-tab=results] #center>:not(#results),body:not([data-tab=chart]) #draw{display:none}
+  body[data-tab=chart] #results{display:none}
+  body:is([data-tab=strat],[data-tab=watch]) #center{display:none}
+  .panel{border:0;width:auto!important}
+  body[data-tab=chart] .panel,body[data-tab=results] .panel{display:none!important}
+  #mnav{display:grid;grid-template-columns:repeat(4,1fr);background:var(--pane);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);flex:none}
+  #mnav button{padding:13px 2px;border-radius:0;border-top:2px solid transparent}
+  #mnav [aria-current=true]{color:var(--blue);border-top-color:var(--blue);font-weight:650}
   .sum{grid-template-columns:minmax(0,1fr)}
+  .kpi{grid-template-columns:1fr 1fr}.kpi div:nth-child(odd){border-left:0;padding-left:0}
+  #fullBtn,#split{display:none}#foot{overflow-x:auto}
   input,select{font-size:16px}
-  #strat{padding:14px}
 }
 
 /* QR код: харанхуй горимд ч уншигдах цагаан дэвсгэртэй */
