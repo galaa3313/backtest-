@@ -160,8 +160,11 @@
   async function load() {
     stopLive();
     const seq = ++S.seq;                                     // хурдан сольсон үед хуучин хариуг хаяна
-    // Replay дунд зөвхөн лааны хугацаа солигдвол тэр өдрөөсөө үргэлжилнэ (keep = одоогийн лаа хаагдсан мөч)
-    const rp = S.rp, keep = rp && S.loaded === S.m + S.sym && S.bars.length ? Math.max((S.bars[rp.k] || S.bars.at(-1)).timestamp, rp.k === rp.k0 ? rp.at || 0 : 0) : 0;
+    // Replay дунд зөвхөн лааны хугацаа солигдвол данс, арилжаа, бөглөж байсан захиалгатайгаа тэр мөчөөсөө үргэлжилнэ (keep)
+    const rp = S.rp, keep = rp && S.loaded === S.m + S.sym && S.bars.length ? rp.part?.at ?? S.bars[rp.k]?.timestamp ?? S.bars.at(-1).timestamp + 1 : 0;
+    const old = keep ? { bars: S.bars, tf: S.barsTf, k: rp.k, part: rp.part, ...Laa.trade.freeze() } : null;
+    // Шинэ хугацаагаар үргэлжлүүлэх боломжгүй бол хуучин график руугаа юу ч алдалгүй буцна
+    const back = msg => { S.tf = old.tf; S.bars = old.bars; S.res = null; show(); renderTop(); startReplay(old.k, old); if (old.part) { S.bars[old.part.i] = old.part.now; S.rp.part = old.part; chart.resetData(); rpInfo(); } emit('bars'); notice(msg); };
     if (rp) endReplay(false);
     pickReplay(false);
     if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = matchTf(S.m);
@@ -176,10 +179,11 @@
       else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
       if (seq !== S.seq) return;
       if (!bars.length) throw new Error('Дата хоосон байна.');
-      S.bars = bars; S.loaded = S.m + S.sym;
+      S.bars = bars; S.barsTf = S.tf; S.loaded = S.m + S.sym;
       store.set('last', { m: S.m, sym: S.sym, tf: S.tf });
     } catch (e) {
       if (seq !== S.seq) return;
+      if (old) return back(e.message);
       S.bars = []; S.res = null; show(); clearStrat(); renderTop(); renderResults(); notice(e.message);
       // Хоосон графикийн голд шалтгаан, дараагийн алхмыг харуулна
       const need = S.m === 'live' && !window.claude && !store.get('tdkey', ''), b = document.createElement('button');
@@ -189,10 +193,21 @@
     }
     if (keep) {
       let k = 0; while (k + 1 < S.bars.length && S.bars[k + 1].timestamp <= keep) k++;   // хаагдаагүй байсан лааг оруулахгүй
-      if (k >= 30) { S.res = null; show(); renderTop(); startReplay(k); S.rp.at = keep; emit('bars'); return; }
+      let part = null; const b = S.bars[k];
+      if (b && b.timestamp < keep) {
+        // Долоо хоногийн дунд явж байсан бол одоог хүртэлх хэсгээс нь дутуу лаа угсарна. Үлдсэн хэсэг нь дараагийн алхамд нээгдэнэ
+        const end = S.bars[k + 1]?.timestamp ?? Infinity, op = old.part;
+        // Хуучин график өөрөө дутуу лаатай байсан бол түүний нээгдсэн, нээгдээгүй хэсгийг тусад нь авна
+        const F = [...old.bars.slice(0, op ? op.i : old.k), ...(op ? [op.now] : [])].filter(x => x.timestamp >= b.timestamp), R = [...(op?.rest ? [op.rest] : []), ...old.bars.slice(old.k)].filter(x => x.timestamp < end);
+        const mix = L => ({ timestamp: b.timestamp, open: L[0].open, high: Math.max(...L.map(x => x.high)), low: Math.min(...L.map(x => x.low)), close: L.at(-1).close, volume: L.reduce((a, x) => a + (x.volume || 0), 0) });
+        if (F.length) part = { i: k, at: keep, full: b, now: mix(F), rest: R.length ? { ...mix(R), at: end === Infinity ? R.at(-1).timestamp + 1 : end } : null };
+        k++;                                                 // хуучин лаа нь илүү урт байсан бол энэ лаа бүтэн хаагдсан
+      }
+      if (k < 30) return back('Энэ хугацаанд тэр өдрөөс өмнөх түүх хүрэлцэхгүй тул replay хэвээр үлдлээ.');
+      if (part) { S.bars = S.bars.slice(); S.bars[part.i] = part.now; }
+      S.res = null; show(); renderTop(); startReplay(k, old, part); emit('bars'); return;
     }
     show(); renderTop(); runTest(); emit('bars'); startLive(); olderBar();
-    if (keep) return notice('Энэ хугацаанд тэр өдрөөс өмнөх түүх богино тул replay дууслаа.');
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
@@ -318,8 +333,8 @@
     emit('quote', a && { price: a.close, chg: ch, live: !!live });
   }
   // Replay-д хийсэн арилжаа алдагдах бол эхлээд асууна
-  const leaveReplay = async () => !S.rp?.ev.length || (rpStop(), await ask('Replay-д хийсэн арилжаа чинь арилна. Үргэлжлүүлэх үү?', 'Тийм'));
-  $('tfs').onclick = async e => { const t = e.target.dataset.tf; if (t && t !== S.tf && await leaveReplay()) { S.tf = t; S.want = canon(t); store.set('want', S.want); load(); } };
+  const leaveReplay = async () => !(S.rp?.ev.length || S.rp?.base?.recs.length) || (rpStop(), await ask('Replay-д хийсэн арилжаа чинь арилна. Үргэлжлүүлэх үү?', 'Тийм'));
+  $('tfs').onclick = async e => { const t = e.target.dataset.tf; if (t && t !== S.tf) { S.tf = t; S.want = canon(t); store.set('want', S.want); load(); } };
 
   // ---------- СТРАТЕГИ БҮТЭЭГЧ ----------
   // Нөхцөлийг монгол өгүүлбэрийн дарааллаар: [EMA 20] [EMA 50] [-ыг дээш огтолбол]
@@ -564,11 +579,13 @@
     if (on) { const d = $('rpDate'); d.min = date(S.bars[30].timestamp).slice(0, 10); d.max = date(S.bars.at(-2).timestamp).slice(0, 10); d.value = ''; }
   }
   // k = дэлгэцэд харагдах лааны тоо. Түүнээс хойшхи нь нуугдана
-  function startReplay(k) {
+  // old = өөр хугацаанаас авчирсан данс, захиалга; part = дутуу лаа
+  function startReplay(k, old, part = null) {
     pickReplay(false); stopLive();                           // дасгалын үед одоогийн ханш орж ирэхгүй
     k = Math.max(30, Math.min(S.bars.length - 1, k));
     // ev = хийсэн үйлдлүүд, max = хамгийн хол нээж үзсэн лаа
-    S.rp = { k, k0: k, id: 0, ev: [], max: k };
+    S.rp = { k, k0: k, id: 0, ev: [], max: k, part, base: old ? { k, recs: old.recs } : null, form: old?.form };
+    if (old) S.rp.max = Math.max(k, S.bars.filter(b => b.timestamp < old.maxAt).length);
     $('rpSeek').max = S.bars.length; $('rpSeek').min = Math.min(30, k);
     clearStrat();                                            // ирээдүйн арилжааны тэмдэг, шугамыг нууна
     $('older').hidden = true; $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
@@ -582,14 +599,24 @@
   // Нэг лаа урагшилна
   function rpStep() {
     const r = S.rp; if (!r) return;
+    if (r.part) { fillPart(); return rpInfo(); }              // эхлээд дутуу лаагаа гүйцээнэ
     if (r.k >= S.bars.length) { rpStop(); return notice('Түүх дууслаа. Доорх дүнгээ хараад "Дуусгах" дарна уу.'); }
     pushBar?.(S.bars[r.k++]); r.max = Math.max(r.max, r.k); rpInfo();
   }
+  // Дутуу лааг бүтэн болгоно. walk = үлдсэн хэсэгт нь SL, TP хүрсэн эсэхийг шалгах
+  function fillPart(walk = true) {
+    const r = S.rp, p = r.part; if (!p) return;
+    if (walk) { r.base = { k: r.k, recs: Laa.trade.complete(p.rest) }; r.ev = []; }
+    S.bars[p.i] = p.full; r.part = null; if (walk) pushBar?.(p.full);
+  }
   // Дурын лаа руу үсэрнэ. Ухрахад тэр цэгээс хойш хийсэн арилжаа цуцлагдана
   function rpGo(k) {
-    const r = S.rp, before = r.k; r.k = Math.max(+$('rpSeek').min, Math.min(S.bars.length, k)); r.max = Math.max(r.max, r.k);
+    const r = S.rp, before = r.k; k = Math.max(+$('rpSeek').min, Math.min(S.bars.length, k));
+    if (r.part && k !== r.k) fillPart(k > r.k);
+    r.k = k; r.max = Math.max(r.max, r.k);
     r.k0 = Math.min(r.k0, r.k);                              // эхлэлээс цааш ухарвал эхлэл өөрөө зөөгдөнө
     r.ev = r.ev.filter(e => e.k <= r.k);
+    if (r.base && r.k < r.base.k) r.base = { k: r.k, recs: Laa.trade.before(r.base.recs, S.bars[r.k].timestamp) };   // авчирсан арилжааг тэр цаг руу нь буцаана
     // Хуучин хэсгийг харж байсан бол ухрахад харагдац нь үсрэхгүй
     const v = chart.getVisibleRange(), away = v.to < before - 1;
     chart.resetData();
@@ -604,7 +631,7 @@
     r.id = setInterval(() => { if (document.querySelector('dialog[open]')) return; if (dir > 0) return rpStep(); if (r.k <= +$('rpSeek').min) return rpStop(); rpGo(r.k - 1); }, 1000 / $('rpSpeed').value);
   }
   function endReplay(redraw = true) {
-    rpStop(); S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' }); layout(); emit('replay');
+    rpStop(); if (S.rp?.part) S.bars[S.rp.part.i] = S.rp.part.full; S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' }); layout(); emit('replay');
     if (redraw) { notice(''); show(); renderTop(); runTest(); startLive(); olderBar(); }
   }
   $('repBtn').onclick = () => S.rp ? endReplay() : pickReplay(!S.pick);

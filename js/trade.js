@@ -41,7 +41,7 @@
   const accKey = () => 'acc.' + spec.kind;
   function loadAcc() {
     const c = cfg(), a = store.get(accKey(), {}), ok = (v, d, lo, hi) => typeof v === 'number' && v >= lo && v <= hi ? v : d;
-    acc = { cap: ok(a.cap, c.cap, 1, 1e15), lev: spec.kind === 'mse' ? 1 : ok(a.lev, spec.kind === 'fx' ? 100 : 1, 1, 1000), fee: ok(a.fee, c.fee, 0, 10), slip: ok(a.slip, c.slip, 0, 10), size: spec.size, ready: true, rate: () => 1 };
+    acc = { cap: ok(a.cap, c.cap, 1, 1e15), lev: spec.kind === 'mse' ? 1 : ok(a.lev, spec.kind === 'fx' ? 100 : 1, 1, 1000), fee: ok(a.fee, c.fee, 0, 10), slip: ok(a.slip, c.slip, 0, 10), size: spec.size, ready: true, rate: () => 1, when: clock };
   }
   const money = (v, sign) => `${sign && v > 0 ? '+' : ''}${num(v, spec.cur === '$' ? 2 : 0)}${spec.cur}`;
   const lotsText = v => `${num(v, spec.step >= 1 ? 0 : spec.step >= .01 ? 2 : 3)} ${esc(spec.unit)}`;
@@ -55,6 +55,15 @@
   const lotsFor = (sum, dir) => { const n = need(1, dir); return Math.max(0, +round(sum / (n.margin + n.fee)).toFixed(6)); };
 
   // ---------- ЗАХИАЛГЫН САМБАР ----------
+  // Лааны хугацаа солих үед app.js эдгээрийг дуудна
+  const run = (ev = S.rp.ev, seg) => Paper.run(S.bars, S.rp.k, acc.ready ? acc : { ...acc, rate: () => 1 }, acc.ready ? ev : [], S.rp.base, seg);
+  const clock = i => S.rp?.part?.i === i ? S.rp.part.at : S.bars[i + 1]?.timestamp ?? S.bars[i].timestamp + 1;
+  Laa.trade = {
+    freeze: () => ({ recs: Paper.recs(run()), form: form && { ...form }, maxAt: clock(Math.min(S.rp.max, S.bars.length) - 1) }),
+    complete: rest => Paper.recs(run(S.rp.ev, rest)),
+    before: (recs, now) => Paper.recs({ closed: recs.filter(p => p.at1), open: recs.filter(p => !p.at1) }, now),
+  };
+  const traded = () => S.rp.ev.length || S.rp.base?.recs.length;
   const newForm = dir => ({ dir, lots: '', sl: '', tp: '' });
   // SL, TP-ийн анхны санал: ердийн хэлбэлзлийн (ATR 14) 2 ба 4 дахин
   function suggest(what) {
@@ -83,7 +92,7 @@
         ${mse ? '' : `<label>Хөшүүрэг<select id="tLev">${levs.map(v => `<option value="${v}"${v === acc.lev ? ' selected' : ''}>${v === 1 ? 'Байхгүй (1:1)' : '1:' + v}</option>`).join('')}</select></label>`}
         <label>Шимтгэл %<input id="tFee" inputmode="decimal" value="${acc.fee}"></label>
         <label>Ханшийн зөрүү %<input id="tSlip" inputmode="decimal" value="${acc.slip}"></label>
-        <p class="about">${mse ? 'Шимтгэлээ өөрийн брокерынхоор солиорой.' : 'Хөшүүрэг өндөр бол барьцаа бага, харин алдагдал хурдан данс хоослоно. Хоногийн хүү (swap) тооцоогүй.'}${S.rp.ev.length ? ' Хадгалахад хийсэн арилжаа арилж, данс шинээр эхэлнэ.' : ''}</p>
+        <p class="about">${mse ? 'Шимтгэлээ өөрийн брокерынхоор солиорой.' : 'Хөшүүрэг өндөр бол барьцаа бага, харин алдагдал хурдан данс хоослоно. Хоногийн хүү (swap) тооцоогүй.'}${traded() ? ' Хадгалахад хийсэн арилжаа арилж, данс шинээр эхэлнэ.' : ''}</p>
         <p class="warn" id="tSetErr" hidden></p><button class="main">Хадгалах</button></form>` : ''}
       ${mse ? '' : `<div class="tside"><button data-t="buy" class="b" aria-pressed="${d > 0}">Авах</button><button data-t="sell" class="s" aria-pressed="${d < 0}">Зарах (short)</button></div>`}
       <p class="tpx"><span class="mute">Одоогийн ханш</span> <b id="tPx"></b></p>
@@ -123,11 +132,11 @@
     const v = bar().volume; $('tWarn').textContent = spec.kind === 'mse' && lots && v > 0 && lots > v * .2 ? `Энэ өдөр нийт ${num(v, 0)} ширхэг арилжигдсан. Захиалга чинь түүний ${num(lots / v * 100, 0)}% тул бодит байдалд бүтнээрээ биелэхгүй байж магадгүй.` : '';
     // Хөшүүрэгтэй үед SL-д хүрэхээс өмнө барьцаа дуусах эсэхийг туршиж үзээд сануулна
     if (!err && lots && acc.ready) {
-      const t = Paper.run(S.bars, S.rp.k, acc, [...S.rp.ev, { k: S.rp.k, type: 'open', id: -1, dir: d, lots, sl: 0, tp: 0 }]).stop;
+      const t = run([...S.rp.ev, { k: S.rp.k, type: 'open', id: 'x', dir: d, lots, sl: 0, tp: 0 }]).stop;
       if (t && (!sl || d * (t - sl) > 0)) $('tWarn').textContent = sl ? `Анхаар: ханш SL-д хүрэхээс өмнө ${price(t)} дээр барьцаа дуусаж, позиц хүчээр хаагдана. Хэмжээгээ багасгаарай.` : `Ханш ${price(t)} хүрвэл барьцаа дуусаж, позиц хүчээр хаагдана.`;
     }
     $('tGo').disabled = !!err || !lots || !acc.ready;
-    $('tGo').textContent = !acc.ready ? 'Валютын ханш ачаалж байна' : lots ? `${d > 0 ? 'Авах' : 'Зарах'}: ${num(lots, spec.step >= 1 ? 0 : 3)} ${spec.unit}` : 'Хэмжээгээ оруулна уу';
+    $('tGo').textContent = !acc.ready ? 'Валютын ханш ачаалж байна' : lots ? `${A.open.length ? 'Нэмж ' : ''}${d > 0 ? A.open.length ? 'авах' : 'Авах' : A.open.length ? 'зарах' : 'Зарах'}: ${num(lots, spec.step >= 1 ? 0 : spec.step >= .01 ? 2 : 3)} ${spec.unit}` : 'Хэмжээгээ оруулна уу';
     lines();
   }
   const setLots = v => { form.lots = v ? String(v) : ''; };
@@ -162,12 +171,13 @@
     store.set(accKey(), { cap, fee, slip, lev: $('tLev') ? +$('tLev').value : 1 });
     Object.assign(acc, { cap, fee, slip, lev: $('tLev') ? +$('tLev').value : 1 }); setup = false; reset();
   };
-  function reset() { S.rp.ev = []; S.rp.k0 = S.rp.k; nClosed = 0; rtab = 'open'; update(); renderTicket(); notice(''); }
+  function reset() { S.rp.ev = []; S.rp.base = null; S.rp.k0 = S.rp.k; nClosed = 0; rtab = 'open'; update(); renderTicket(); notice(''); }
   // Захиалга өгөх
   function send() {
     const r = S.rp, sl = read(form.sl) || 0, tp = read(form.tp) || 0;
-    r.ev.push({ k: r.k, type: 'open', id: Date.now(), dir: form.dir, lots: read(form.lots), sl, tp, seen: r.k < r.max });
-    form = newForm(form.dir); rtab = 'open'; update(); renderTicket(); if (phone.matches) close();
+    r.ev.push({ k: r.k, type: 'open', id: 'p' + Date.now(), dir: form.dir, lots: read(form.lots), sl, tp, seen: r.k < r.max });
+    form = { ...newForm(form.dir), lots: form.lots }; rtab = 'open'; update(); renderTicket();   // хэмжээ үлдэнэ: дахин дарж нэмж авна
+    if (phone.matches) close();
   }
   // Самбарыг нээх, хаах. Утсан дээр доороос гарч ирнэ
   function open(dir) {
@@ -196,18 +206,18 @@
     const O = A.open, C = A.closed, win = C.filter(p => p.pnl > 0).length, seen = C.filter(p => p.seen).length;
     const inp = (p, k) => `<input data-m="${k}" data-id="${p.id}" inputmode="decimal" autocomplete="off" aria-label="${k.toUpperCase()}" value="${p[k] ? +p[k].toFixed(dp()) : ''}" placeholder="–">`;
     body.innerHTML = `<div class="kpi">${kpis()}</div>
-      <div class="ttabs"><button data-r="open" aria-pressed="${rtab === 'open'}">Нээлттэй позиц ${O.length}</button><button data-r="closed" aria-pressed="${rtab === 'closed'}">Хаагдсан ${C.length}</button>${S.rp.ev.length ? '<button data-r="reset">Данс шинээр эхлэх</button>' : ''}</div>`
-      + (rtab === 'open' ? (O.length ? `<div class="scroll"><table class="tpos"><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Орсон ханш</th><th>Одоо</th><th>SL</th><th>TP</th><th>Ашиг</th><th></th></tr></thead><tbody>${O.map(p => `<tr><td>${side(p)} <small class="mute">${date(S.bars[p.i].timestamp)}</small></td><td>${lotsText(p.lots)}</td><td>${price(p.px)}</td><td>${price(bar().close)}</td><td>${inp(p, 'sl')}</td><td>${inp(p, 'tp')}</td><td data-pl="${p.id}" class="${cls(p.pnl)}">${pl(p)}</td><td>${round(p.lots / 2) > 0 && p.lots > spec.step ? `<button class="ghost" data-half="${p.id}">Хагасыг</button> ` : ''}<button class="ghost" data-x="${p.id}">Хаах</button></td></tr>`).join('')}</tbody></table></div>${A.stop ? `<p class="about">Ханш ${price(A.stop)} хүрвэл барьцаа дуусаж, бүх позиц хүчээр хаагдана.</p>` : ''}`
+      <div class="ttabs"><button data-r="open" aria-pressed="${rtab === 'open'}">Нээлттэй позиц ${O.length}</button><button data-r="closed" aria-pressed="${rtab === 'closed'}">Хаагдсан ${C.length}</button>${traded() ? '<button data-r="reset">Данс шинээр эхлэх</button>' : ''}</div>`
+      + (rtab === 'open' ? (O.length ? `<div class="scroll"><table class="tpos"><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Орсон ханш</th><th>Одоо</th><th>SL</th><th>TP</th><th>Ашиг</th><th></th></tr></thead><tbody>${O.map(p => `<tr><td>${side(p)} <small class="mute">${date(S.bars[p.i].timestamp)}</small></td><td>${lotsText(p.lots)}</td><td>${price(p.px)}</td><td>${price(bar().close)}</td><td>${inp(p, 'sl')}</td><td>${inp(p, 'tp')}</td><td data-pl="${p.id}" class="${cls(p.pnl)}">${pl(p)}</td><td>${round(p.lots / 2) > 0 && p.lots > spec.step ? `<button class="ghost" data-half="${p.id}">Хагасыг</button> ` : ''}<button class="ghost" data-x="${p.id}">Хаах</button></td></tr>`).join('')}</tbody></table></div>${O.length > 1 ? `<p class="about">Нийт ${lotsText(O.reduce((a, p) => a + p.lots, 0))}, дундаж орсон ханш <b>${price(O.reduce((a, p) => a + p.px * p.lots, 0) / O.reduce((a, p) => a + p.lots, 0))}</b>, нийлбэр ашиг <b class="${cls(O.reduce((a, p) => a + p.pnl, 0))}">${money(O.reduce((a, p) => a + p.pnl, 0), 1)}</b></p>` : ''}${A.stop ? `<p class="about">Ханш ${price(A.stop)} хүрвэл барьцаа дуусаж, бүх позиц хүчээр хаагдана.</p>` : ''}`
         : '<p class="mute">Нээлттэй позиц алга. "Авах" дарж хэмжээ, SL, TP-гээ оруулна уу. Гарын товч: сум = урагш, хойш нэг лаа, Space = тоглуулах.</p>')
         : C.length ? `<p class="about">${C.length} арилжаа, ${num(win / C.length * 100, 0)}% нь ашигтай.${seen ? ` Үүнээс ${seen}-г өмнө нь үзсэн хэсэгт нээсэн тул дүнд бүү тооц.` : ''}</p><div class="scroll"><table><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Нээсэн</th><th>Ханш</th><th>Хаасан</th><th>Ханш</th><th>Шалтгаан</th><th>Ашиг</th></tr></thead><tbody>${[...C].reverse().map(p => `<tr><td>${side(p)}</td><td>${lotsText(p.lots)}</td><td>${date(S.bars[p.i].timestamp)}</td><td>${price(p.px)}</td><td>${date(S.bars[p.j].timestamp)}</td><td>${price(p.xpx)}</td><td>${p.why === 'Барьцаа' ? 'Барьцаа дууссан' : p.why}</td><td class="${cls(p.pnl)}">${pl(p)}</td></tr>`).join('')}</tbody></table></div>`
           : '<p class="mute">Хаагдсан арилжаа алга.</p>');
   }
   body.addEventListener('click', e => {
-    if (!S.rp) return; const t = e.target.dataset, ev = (id, lots) => { S.rp.ev.push({ k: S.rp.k, type: 'close', id: +id, lots }); update(); };
+    if (!S.rp) return; const t = e.target.dataset, ev = (id, lots) => { S.rp.ev.push({ k: S.rp.k, type: 'close', id, lots }); update(); };
     if (t.r === 'reset') return Laa.ask('Бүх арилжааг арилгаж, дансаа эхний мөнгөөр шинээр эхлүүлэх үү?', 'Тийм').then(y => y && S.rp && reset());
     if (t.r) { rtab = t.r; table(); }
     if (t.x) ev(t.x);
-    if (t.half) { const p = A.open.find(o => o.id === +t.half); ev(t.half, +round(p.lots / 2).toFixed(6)); }
+    if (t.half) { const p = A.open.find(o => o.id === t.half); ev(t.half, +round(p.lots / 2).toFixed(6)); }
   });
   // Хүснэгтээс эсвэл графикаас SL, TP өөрчлөх
   function modify(id, k, v) {
@@ -216,7 +226,7 @@
     notice(er); if (!er) S.rp.ev.push({ k: S.rp.k, type: 'mod', id, ...n });
     update();
   }
-  body.addEventListener('change', e => { const t = e.target; if (S.rp && t.dataset.m) { const v = t.value.trim() === '' ? 0 : read(t.value); t.blur(); modify(+t.dataset.id, t.dataset.m, v); } });
+  body.addEventListener('change', e => { const t = e.target; if (S.rp && t.dataset.m) { const v = t.value.trim() === '' ? 0 : read(t.value); t.blur(); modify(t.dataset.id, t.dataset.m, v); } });
   body.addEventListener('keydown', e => { if (S.rp && e.key === 'Enter' && e.target.dataset.m) e.target.blur(); });
 
   // ---------- ГРАФИК ДЭЭРХ ШУГАМ ----------
@@ -225,7 +235,7 @@
     createPointFigures: ({ coordinates: c, overlay: o, bounding: b }) => {
       if (!c.length) return []; const x = o.extendData, y = c[0].y, v = o.points[0].value, col = css(x.c);
       return [{ type: 'line', attrs: { coordinates: [{ x: 0, y }, { x: b.width, y }] }, styles: { color: col, size: 1, style: x.k ? 'dashed' : 'solid', dashedValue: [5, 4] } },
-        { type: 'text', attrs: { x: b.width - 8, y, text: x.text(v), align: 'right', baseline: 'middle' }, styles: { color: css('--pane'), backgroundColor: col, size: 12, family: 'Onest,sans-serif', paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4, borderRadius: 4, borderSize: 0 } }];
+        { type: 'text', attrs: { x: x.k ? b.width - 8 - (x.dx || 0) : 8 + (x.dx || 0), y, text: x.text(v), align: x.k ? 'right' : 'left', baseline: 'middle' }, styles: { color: css('--pane'), backgroundColor: col, size: 12, family: 'Onest,sans-serif', paddingLeft: 6, paddingRight: 6, paddingTop: 4, paddingBottom: 4, borderRadius: 4, borderSize: 0 } }];
     },
     createYAxisFigures: ({ coordinates: c, overlay: o }) => c.length ? [{ type: 'text', ignoreEvent: true, attrs: { x: 0, y: c[0].y, text: price(o.points[0].value), align: 'left', baseline: 'middle' }, styles: { color: css('--pane'), backgroundColor: css(o.extendData.c), size: 12, family: 'Onest,sans-serif', paddingLeft: 4, paddingRight: 4, paddingTop: 3, paddingBottom: 3, borderSize: 0 } }] : [],
   });
@@ -235,11 +245,13 @@
     const W = new Map(), shownForm = form && (S.panel === 'trade' || document.body.classList.contains('tk'));
     if (S.rp && A) {
       for (const p of A.open) {
-        W.set('p' + p.id, { v: p.px, c: p.dir > 0 ? '--up' : '--dn', text: () => `${p.dir > 0 ? 'Авсан' : 'Зарсан'} ${lotsText(p.lots)}  ${money(p.pnl, 1)}` });
+        W.set('p' + p.id, { v: p.px, c: p.pnl >= 0 ? '--up' : '--dn', text: () => `${p.dir > 0 ? 'Авсан' : 'Зарсан'} ${lotsText(p.lots)}  ${money(p.pnl, 1)} (${pct(p.pct)})` });
         for (const k of ['sl', 'tp']) if (p[k]) W.set(k + p.id, { v: p[k], k, c: k === 'sl' ? '--dn' : '--up', text: v => `${k.toUpperCase()}  ${money(gain(p.dir, p.lots, p.px, v), 1)}`, set: v => modify(p.id, k, v) });
       }
       if (shownForm) for (const k of ['sl', 'tp']) if (read(form[k]) > 0) W.set('f' + k, { v: read(form[k]), k, c: k === 'sl' ? '--dn' : '--up', text: v => { const l = read(form.lots) || 0; return `Шинэ ${k.toUpperCase()}${l ? '  ' + money(gain(form.dir, l, need(1, form.dir).px, v), 1) : ''}`; }, set: v => { form[k] = String(v); calc(); } });
     }
+    // Позицын шошго зүүн захад, SL/TP-ийнх баруун захад. Ойрхон бол дараагийнхыг нь хажуу тийш шилжүүлнэ
+    const used = []; for (const w of W.values()) { const y = chart.convertToPixel([{ value: w.v }], { paneId: 'candle_pane' })[0]?.y ?? 0; w.dx = used.filter(u => u[1] === !!w.k && Math.abs(u[0] - y) < 22).length * (phone.matches ? 120 : 250); used.push([y, !!w.k]); }
     for (const id of [...have]) if (!W.has(id)) { chart.removeOverlay({ id: 'ord-' + id }); have.delete(id); }
     for (const [id, w] of W) {
       if (drag === id) continue; const o = { id: 'ord-' + id, points: [{ value: w.v }], extendData: w };
@@ -249,24 +261,39 @@
         onPressedMoveEnd: e => { drag = ''; const v = px(e.overlay.points[0].value); e.overlay.extendData.set?.(v); return false; } }); }
     }
   }
-  // Орсон, гарсан цэгийн тэмдэг
+  // Арилжаа бүрийг орсон цэгээс гарсан (эсвэл одоогийн) цэг хүртэл зурна: ашигтай бол ногоон, алдагдалтай бол улаан
+  klinecharts.registerOverlay({
+    name: 'laaTrade', totalStep: 3,
+    createPointFigures: ({ coordinates: [a, b], overlay: o }) => {
+      if (!a || !b) return []; const x = o.extendData, col = css(x.c), F = [], tag = (p, text, bg, up) => ({ type: 'text', ignoreEvent: true, attrs: { x: p.x, y: p.y + (up ? -14 : 14), text, align: 'center', baseline: up ? 'bottom' : 'top' }, styles: { color: css('--pane'), backgroundColor: bg, size: 12, family: 'Onest,sans-serif', paddingLeft: 5, paddingRight: 5, paddingTop: 3, paddingBottom: 3, borderRadius: 4, borderSize: 0 } });
+      if (x.open && b.x > a.x) F.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [a, { x: b.x, y: a.y }, b, { x: a.x, y: b.y }] }, styles: { style: 'fill', color: col + '2e' } });
+      F.push({ type: 'line', ignoreEvent: true, attrs: { coordinates: [a, b] }, styles: { color: col, size: 2, style: x.open ? 'solid' : 'dashed', dashedValue: [4, 4] } });
+      // Орсон цэг: яг орсон ханш дээр цагаан хүрээтэй дугуй, дэргэд нь чиглэлийн сум
+      const s = x.dir, ink = css('--blue');
+      F.push({ type: 'circle', ignoreEvent: true, attrs: { x: a.x, y: a.y, r: 5 }, styles: { style: 'stroke_fill', color: ink, borderColor: css('--pane'), borderSize: 2 } });
+      F.push({ type: 'polygon', ignoreEvent: true, attrs: { coordinates: [{ x: a.x, y: a.y + 7 * s }, { x: a.x - 6, y: a.y + 14 * s }, { x: a.x + 6, y: a.y + 14 * s }] }, styles: { style: 'fill', color: ink } });
+      F.push(tag(a, x.from, ink, s < 0));
+      if (!x.open) { F.push({ type: 'circle', ignoreEvent: true, attrs: { x: b.x, y: b.y, r: 5 }, styles: { style: 'stroke_fill', color: col, borderColor: css('--pane'), borderSize: 2 } }); F.push(tag(b, x.to, col, s > 0)); }
+      return F;
+    },
+  });
   let marks = '';
   function marker() {
-    const M = !S.rp || !A ? [] : [...A.open, ...A.closed].map(p => [p.i, S.bars[p.i].high, p.dir > 0 ? 'Авав' : 'Зарав']).concat(A.closed.map(p => [p.j, S.bars[p.j].high, `${p.why === 'Гараар' ? 'Хаав' : p.why} ${pct(p.pct)}`]));
+    const M = !S.rp || !A ? [] : [...A.closed, ...A.open].map(p => [p.i, p.px, p.at1 ? p.j : S.rp.k - 1, p.at1 ? p.xpx : bar().close, { dir: p.dir, open: !p.at1, c: p.pnl >= 0 ? '--up' : '--dn', from: p.dir > 0 ? 'Авав' : 'Зарав', to: `${p.why === 'Гараар' ? 'Хаав' : p.why || ''} ${pct(p.pct)}` }]);
     const key = JSON.stringify(M); if (key === marks) return; marks = key;
     chart.removeOverlay({ groupId: 'rpm' });
-    for (const [i, value, text] of M) chart.createOverlay({ name: 'simpleAnnotation', groupId: 'rpm', lock: true, extendData: text, points: [{ timestamp: S.bars[i].timestamp, value }] });
+    for (const [i, v, j, w, x] of M) chart.createOverlay({ name: 'laaTrade', groupId: 'rpm', lock: true, needDefaultPointFigure: false, extendData: x, points: [{ timestamp: S.bars[i].timestamp, value: v }, { timestamp: S.bars[j].timestamp, value: w }] });
   }
 
   // ---------- ШИНЭЧЛЭЛ ----------
   function update() {
     const r = S.rp; if (!r || !acc) return;
-    A = Paper.run(S.bars, r.k, acc.ready ? acc : { ...acc, rate: () => 1 }, acc.ready ? r.ev : []);
+    A = run();
     // TP, SL ажиллавал тоглуулахыг зогсоож мэдэгдэнэ
     const fresh = A.closed.slice(nClosed).filter(p => p.why !== 'Гараар' && p.j === r.k - 1); nClosed = A.closed.length;
     if (fresh.length) { rpStop(); notice(fresh.map(p => `${p.why === 'Барьцаа' ? 'Барьцаа дуусаж позиц хүчээр хаагдлаа' : p.why + ' ажиллалаа'}: ${money(p.pnl, 1)}`).join('. ')); }
-    const t = A.eq - acc.cap;
-    $('rpInfo').innerHTML = `${date(bar().timestamp)} <span class="mute">Данс</span> <b>${money(A.eq)}</b> <b class="${cls(t)}">${pct2(t / acc.cap * 100)}</b>`;
+    const t = A.eq - acc.cap, un = A.open.reduce((a, p) => a + p.pnl, 0);
+    $('rpInfo').innerHTML = `${date(bar().timestamp)} <span class="mute">Данс</span> <b>${money(A.eq)}</b> <b class="${cls(t)}">${pct2(t / acc.cap * 100)}</b>${A.open.length ? ` <span class="mute">Нээлттэй</span> <b class="${cls(un)}">${money(un, 1)}</b>` : ''}`;
     $('rpSell').disabled = !A.open.length; $('rpSell').textContent = A.open.length > 1 ? 'Бүгдийг хаах' : 'Хаах';
     table(); marker(); calc(); lines();
   }
@@ -275,8 +302,8 @@
     seq++; have.clear(); marks = ''; drag = ''; nClosed = 0; A = null; form = null; setup = false; rtab = 'open';
     chart.removeOverlay({ groupId: 'rp' }); chart.removeOverlay({ groupId: 'rpm' }); document.body.classList.remove('tk');
     if (!S.rp) { box.innerHTML = ''; if (S.panel === 'trade') openPanel(prev); return; }
-    spec = specOf(); loadAcc(); form = newForm(1); $('rpShort').hidden = spec.kind === 'mse'; $('rpShort').textContent = 'Зарах';
-    loadConv(); A = Paper.run(S.bars, S.rp.k, acc, []);
+    spec = specOf(); loadAcc(); form = S.rp.form ? { ...S.rp.form } : newForm(1); $('rpShort').hidden = spec.kind === 'mse'; $('rpShort').textContent = 'Зарах';
+    loadConv(); A = run([]); nClosed = A.closed.length;
     if (S.panel !== 'trade') prev = S.panel;
     if (!phone.matches) openPanel('trade'); renderTicket();
   });

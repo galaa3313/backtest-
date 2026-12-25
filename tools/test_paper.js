@@ -34,4 +34,14 @@ r = P.run(B([150, 150, 150, 150], [150, 190, 150, 180]), 2, jp, [{ ...buy(1, .5)
 r = P.run(B([100, 100, 100, 100], [100, 110, 100, 110], [110, 112, 104, 105]), 3, { ...mse, fee: 0 }, [buy(1, 10), { k: 2, type: 'close', id: 1, lots: 4 }, { k: 2, type: 'mod', id: 1, sl: 106 }]);
 near(r.closed[0].pnl, 40, 'хэсэг'); near(r.closed[1].pnl, 36, 'үлдсэн'); near(r.bal, 1e6 + 76, 'нийт');
 r = P.run(B([100, 100, 100, 100]), 1, fx, [buy(1, .001), { ...buy(1, .001), id: 2, dir: -1 }]); assert.equal(r.errs[0][1], 'dir');
+// Лааны хугацаа солих: өдрөөр явуулсан данс ба дундуур нь бичлэг болгож авчирсан данс ижил гарах ёстой
+const D = B([100, 101, 99, 100], [100, 104, 98, 103], [103, 106, 101, 105], [105, 107, 95, 96], [96, 99, 90, 98]), evs = [buy(1, 10, { sl: 97 }), { k: 2, type: 'close', id: 1, lots: 4 }, buy(3, 5)];
+const c5 = { ...mse, slip: 0.1 }, full = P.run(D, 5, c5, evs), half = P.run(D, 3, c5, evs), cont = P.run(D, 5, c5, [], { k: 3, recs: P.recs(half) });
+near(cont.bal, full.bal, 'үргэлжлэл'); near(cont.eq, full.eq, 'үргэлжлэл үнэлгээ'); assert.deepEqual(cont.closed.map(p => [p.i, p.j, p.why]), full.closed.map(p => [p.i, p.j, p.why]));
+near(P.run(D, 3, c5, [], { k: 3, recs: P.recs(half) }).eq, half.eq, 'авчирсан үнэлгээ');
+// Ухраахад: 2 дахь лаа руу буцахад хагас хаалт хэвээр, дараагийн худалдан авалт үгүй болно
+const b2 = P.run(D, 2, c5, [], { k: 2, recs: P.recs(full, D[2].timestamp) }), w2 = P.run(D, 2, c5, evs.slice(0, 2)); near(b2.eq, w2.eq, 'ухраалт'); assert.equal(b2.open.length, 1);
+const b1 = P.run(D, 1, c5, [], { k: 1, recs: P.recs(full, D[1].timestamp) }); near(b1.eq, P.run(D, 1, c5, evs.slice(0, 1)).eq, 'ухраалт 1');
+// Дутуу лааны үлдсэн хэсэгт SL хүрвэл хаагдана
+r = P.run(D.slice(0, 3), 3, c5, evs, null, { ...D[3], at: 9e9 }); assert.equal(r.closed.at(-1).why, 'SL'); assert.equal(r.closed.at(-1).at1, 9e9);
 console.log('Дансны бүх шалгалт амжилттай');
