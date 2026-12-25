@@ -465,6 +465,7 @@
 
   // ---------- БУСАД ХЭСЭГТЭЙ ХОЛБОХ ----------
   on('bars', restore);
+  on('sync', got => { if (got.includes(key) && !cur && !drag) { hist.delete(key); restore(); } });   // өөр төхөөрөмжөөс ирсэн зураас
   on('replay', () => { arm(null); fresh.clear(); apply(); });
   on('theme', () => { apply(); renderBar(); });
   // Эхлэх лаа сонгох үед зурах хэрэгслийг тавина

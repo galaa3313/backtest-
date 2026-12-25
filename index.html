@@ -14,6 +14,7 @@
 <link rel="stylesheet" href="css/indui.css">
 <link rel="stylesheet" href="css/watch.css">
 <link rel="stylesheet" href="css/trade.css">
+<link rel="stylesheet" href="css/cloud.css">
 </head>
 <body data-tab="chart">
 
@@ -38,6 +39,7 @@
     <button id="phoneBtn" title="QR кодоор утсандаа нээх" aria-label="Утсанд нээх"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2"/></svg></button>
     <button id="shotBtn" title="Графикийг зураг болгож татах" aria-label="Зураг татах"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM12 10.5a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
     <button id="themeBtn" title="Өнгөний горим" aria-label="Өнгөний горим солих"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5 6.5 6.5 0 0 1-8.5-8.5z"/></svg></button>
+    <button id="accBtn" title="Нэвтрэх, бүртгүүлэх" aria-label="Миний бүртгэл" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 20.5c.8-3.6 4-5.5 8-5.5s7.2 1.9 8 5.5"/></svg></button>
   </div>
 </header>
 
@@ -124,6 +126,8 @@
 <dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="mktBody"></div></dialog>
 
 <!-- Утсанд нээх QR -->
+<!-- Бүртгэл: нэвтрэх, хадгалалт, admin -->
+<dialog id="accDlg"><div class="dhead"><h2 id="accT"></h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="accBody"></div></dialog>
 <dialog id="phoneDlg"><div class="dhead"><h2>Утсандаа нээх</h2><button class="x" data-close aria-label="Хаах">×</button></div><div class="pad"><div id="qr"></div><p>Утасныхаа камераар уншуулаад гарч ирсэн холбоосыг нээнэ. Нэг л удаа хийнэ.</p><p class="mute">Энэ кодод таны хувийн түлхүүр байгаа. Бусдад бүү үзүүлээрэй. <span id="qrMsg"></span></p></div></dialog>
 
 <!-- Нэр асуух, баталгаажуулах цонх -->
@@ -145,5 +149,6 @@
 <script src="js/watch.js"></script>
 <script src="js/paper.js"></script>
 <script src="js/trade.js"></script>
+<script src="js/cloud.js"></script>
 </body>
 </html>

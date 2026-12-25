@@ -1,0 +1,7 @@
+/* БҮРТГЭЛИЙН ЦОНХ */
+#accDlg:not(.wide){width:min(420px,94vw)}#accBody{padding:0 14px 16px;overflow:auto}#accBody h3{margin:18px 0 8px}
+.accf{display:grid;gap:10px;margin:12px 0}.accf label{display:grid;gap:4px;font-size:13px;color:var(--mute)}.accf input{padding:9px 11px;font-size:16px;color:var(--ink)}
+.accf .main{padding:10px}.accf .warn{margin:0}#accBody .add{display:inline;padding:4px 0}.accb{margin-top:14px}
+#aQ{width:min(320px,100%);padding:7px 10px}.ausers td{vertical-align:middle}.ausers .off td{opacity:.55}.ausers .off td:last-child{opacity:1}
+/* Хадгалалт амжилтгүй бол товчинд шар цэг */
+#accBtn{position:relative}#accBtn.warn-dot::after{content:'';position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
