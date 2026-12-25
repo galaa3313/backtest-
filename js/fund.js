@@ -6,7 +6,10 @@ const Fund = (() => {
   const DAY = 864e5, n = s => +String(s).replace(/,/g, '');
   // Биржийн шошго -> манай товч нэр
   const MAP = [['assets', /^Нийт хөрөнгө$|^Хөрөнгийн нийт дүн$/], ['liab', /^Өр төлбөрийн нийт дүн$|^Нийт өр төлбөр$/], ['equity', /^Өөрийн хөрөнгийн дүн$|^Эздийн өмчийн дүн$|^Нийт өөрийн хөрөнгө$/],
-    ['net', /^Татварын дараах ашиг/], ['pre', /^Татварын өмнөх ашиг/], ['sales', /^Борлуулалтын орлого|^Нийт орлого$/], ['interest', /^Хүүгийн орлого$/], ['shares', /^Нийт гаргасан хувьцаа/], ['eps', /EPS/], ['roe', /ROE/], ['roa', /ROA/], ['bps', /дансны үнэ/]];
+    ['net', /^Татварын дараах ашиг|^Цэвэр ашиг/], ['gross', /^Нийт ашиг/], ['pre', /^Татварын өмнөх ашиг/], ['sales', /^Борлуулалтын.*орлого|^Нийт орлого$/], ['interest', /^Хүүгийн орлого$/], ['shares', /^Нийт гаргасан хувьцаа/], ['eps', /EPS/], ['roe', /ROE/], ['roa', /ROA/], ['bps', /дансны үнэ/]];
+
+  // Тайлангийн мөрүүдээс мэдэгдэх үзүүлэлтүүдийг таньж тавина. Өмнө хадгалсан тайланд ч дахин хэрэглэнэ
+  const label = q => { for (const [k, re] of MAP) { const r = q.rows?.find(x => re.test(x[0])); if (r) q[k] = r[1]; } return q; };
 
   // Хуулсан бичвэрээс код, ханш, улирлын тайлан, мэдээний гарчгийг ялгана. Танихгүй бол null
   function mse(text) {
@@ -19,14 +22,14 @@ const Fund = (() => {
       // "Нийт хөрөнгө:28,082,661" хэлбэрийн хос бүр. Хооронд нь зай байхгүй ч тоо дуусмагц дараагийн шошго эхэлнэ
       for (const m of T.slice(h.index + h[0].length, end).matchAll(/([А-Яа-яӨөҮүЁё][^:\n]*?):\s*(-?[\d,]+(?:\.\d+)?)(%?)/g)) rows.push([m[1].trim(), n(m[2]), m[3]]);
       if (!rows.length) return; const q = { y: +h[1], q: +h[2], rows };
-      for (const [k, re] of MAP) { const r = rows.find(x => re.test(x[0])); if (r) q[k] = r[1]; } out.q.push(q);
+      out.q.push(label(q));
     });
     for (const m of T.matchAll(/^\s*\d+\t(.+?)\t(\d{4}-\d\d-\d\d)(?: (\d\d:\d\d))?/gm)) out.news.push({ t: m[2], h: m[1].trim() });
     return out.q.length || out.news.length || out.px ? out : null;
   }
   // Өмнө хадгалсан дээр шинийг нэмнэ: ижил улирал бол шинэ нь, ижил мэдээ бол нэг нь үлдэнэ
   function merge(a, b) {
-    if (!a) return b; const q = new Map([...a.q, ...b.q].map(x => [x.y * 10 + x.q, x])), w = new Map([...b.news, ...a.news].map(x => [x.t + x.h, x]));
+    if (!a) { b.q?.forEach(label); return b; } const q = new Map([...a.q, ...b.q].map(label).map(x => [x.y * 10 + x.q, x])), w = new Map([...b.news, ...a.news].map(x => [x.t + x.h, x]));
     return { ...a, ...b, q: [...q.values()].sort((x, y) => y.y * 10 + y.q - x.y * 10 - x.q), news: [...w.values()].sort((x, y) => x.t < y.t ? 1 : x.t > y.t ? -1 : 0) };
   }
   // Тайлан нийтэд хүрэх өдөр: улирал дууссанаас 45 хоногийн дараа гэж үзнэ (Replay-д ирээдүйн тайлан гаргахгүй)
@@ -34,7 +37,7 @@ const Fund = (() => {
   // Үзүүлэлт. Биржийн ашиг нь оны эхнээс өссөн дүн тул жилийнхэд шилжүүлнэ: хагас жилийнх бол хоёр дахин
   function ratio(q, price) {
     const k = 4 / q.q, eps = q.eps ?? (q.net != null && q.shares ? q.net / q.shares : null), bps = q.equity != null && q.shares ? q.equity / q.shares : q.bps;
-    return { cap: q.shares ? q.shares * price : null, eps, pe: eps > 0 ? price / (eps * k) : null, bps, pb: bps > 0 ? price / bps : null, roe: q.net != null && q.equity > 0 ? q.net * k / q.equity * 100 : null, roa: q.net != null && q.assets > 0 ? q.net * k / q.assets * 100 : null, lev: q.liab != null && q.equity > 0 ? q.liab / q.equity : null };
+    return { cap: q.shares ? q.shares * price : null, eps, pe: eps > 0 ? price / (eps * k) : null, bps, pb: bps > 0 ? price / bps : null, roe: q.net != null && q.equity > 0 ? q.net * k / q.equity * 100 : null, roa: q.net != null && q.assets > 0 ? q.net * k / q.assets * 100 : null, margin: q.net != null && q.sales > 0 ? q.net / q.sales * 100 : null, lev: q.liab != null && q.equity > 0 ? q.liab / q.equity : null };
   }
 
   // ---------- ХАНШИЙН ҮЗҮҮЛЭЛТ ----------

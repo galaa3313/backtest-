@@ -17,7 +17,9 @@ figure{margin:0;min-width:0}figcaption{font-size:13px;color:var(--mute)}
 .fb{position:relative;display:flex;gap:4px;height:84px;margin-top:22px}.fb>div{position:relative;flex:1;min-width:0}
 .fb i{position:absolute;left:0;right:0;background:var(--blue);border-radius:2px 2px 0 0}.fb i.neg{background:var(--dn);border-radius:0 0 2px 2px}.fv{position:absolute;left:-6px;right:-6px;text-align:center;font-size:11px;white-space:nowrap}
 .fx{display:flex;gap:4px;border-top:1px solid var(--line);font-size:11px;color:var(--mute)}.fx span{flex:1;text-align:center;min-width:0}
-.fall{margin:12px 14px 0;font-size:13px}.fall summary{cursor:pointer;color:var(--blue);padding:4px 0}.fall dl{margin:0}
+.fall{margin:12px 14px 0;font-size:13px}.fall summary{cursor:pointer;color:var(--blue);padding:4px 0}.fall dl{display:block;margin:0}.fall dl div{align-items:flex-start;gap:14px}.fall dt{flex:1}.fall dd{flex:none;white-space:nowrap}
+/* Өргөн самбарт хоёр багана болно */
+@container (min-width:620px){.fall dl{columns:2;column-gap:28px}.fall dl div{break-inside:avoid}}
 /* Мэдээ */
 .fn{list-style:none;margin:0;padding:0}.fn li{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}.fn time{display:block;color:var(--mute);font-size:12px}.fn a{color:var(--ink);text-decoration:none}.fn a:hover{color:var(--blue);text-decoration:underline}.fn+.ghost{margin-top:8px}
 .ftags{display:flex;flex-wrap:wrap;gap:6px;margin:16px 14px 0}.ftags span{background:var(--field);border-radius:4px;padding:2px 8px;font-size:12.5px}
