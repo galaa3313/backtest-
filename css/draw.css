@@ -10,6 +10,14 @@
 #draw .dc svg{width:6px;height:6px;fill:currentColor;stroke:none}
 #draw .dc:hover,#draw .dc[aria-expanded=true]{color:var(--blue)}
 
+/* Товчлолын үсэг: товчны зүүн доод буланд жижгээр */
+#draw [data-k]::after{content:attr(data-k);position:absolute;left:1px;bottom:0;font-size:9.5px;line-height:1;color:var(--mute);pointer-events:none}
+kbd{font:600 12px Onest,sans-serif;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:1px 6px;margin-left:auto;flex:none}
+#keyDlg{width:min(460px,94vw)}.keys{overflow:auto;padding:0 14px 14px}.keys h3{margin:10px 0 4px;font-size:13px;color:var(--mute)}
+.keys ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:2px 16px}
+.keys li{display:flex;gap:10px;align-items:center;padding:4px 0}.keys kbd{margin:0;min-width:30px;text-align:center;color:var(--ink)}
+@media (max-width:900px){#draw [data-k]::after,#draw [data-d=keys]{display:none}}
+
 /* Хажуугийн цэс, өнгө, зузаан сонгох жижиг цонх */
 #drawFly{position:fixed;z-index:50;background:var(--pane);border:1px solid var(--line);border-radius:6px;padding:4px;box-shadow:0 4px 16px rgb(0 0 0/.16);max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto}
 #drawFly.menu{display:grid;min-width:230px}

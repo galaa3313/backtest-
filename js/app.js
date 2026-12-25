@@ -824,8 +824,8 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
   // Дасгалд: сум баруун = дараагийн лаа. Delete = сонгосон зураасыг устгах
   addEventListener('keydown', e => {
     if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
-    // Үсэг бичиж эхлэхэд хайлтын цонх шууд нээгдэнэ
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[\p{L}]$/u.test(e.key)) { e.preventDefault(); $('symBtn').click(); $('symQ').value = e.key; renderList(); return; }
+    // Enter эсвэл / дарахад хайлтын цонх нээгдэнэ. Үсгүүд нь зурах товчлол (draw.js)
+    if ((e.key === 'Enter' && !/^(BUTTON|A|SUMMARY)$/.test(e.target.tagName)) || e.key === '/') { e.preventDefault(); $('symBtn').click(); return; }
     if (S.rp && e.key === 'ArrowRight') { e.preventDefault(); rpStep(); }
     if (S.rp && e.key === 'ArrowLeft') { e.preventDefault(); rpBack(); }
     if (S.rp && e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('rpPlay').click(); }

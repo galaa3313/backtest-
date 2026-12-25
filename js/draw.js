@@ -32,12 +32,16 @@
     ['fib', 'Фибоначчи', ['fibonacciLine']], ['shape', 'Дүрсүүд', ['rect', 'ellipse', 'triangle', 'brush']],
     ['text', 'Тэмдэглэл', ['simpleAnnotation']], ['measure', 'Хэмжих', ['measure']], ['pos', 'Позиц төлөвлөх', ['longPosition', 'shortPosition']],
   ];
+  // Зүүн гарын товчлол. Товчны БАЙРЛАЛААР таних тул кирилл гар дээр ч ижил товч ажиллана
+  const KEYS = { KeyF: 'brush', KeyD: 'segment', KeyS: 'horizontalStraightLine', KeyA: 'fibonacciLine', KeyW: 'rect', KeyE: 'measure', KeyT: 'simpleAnnotation', KeyR: 'longPosition', KeyG: 'shortPosition' };
+  const ACTS = { KeyQ: ['cursor', 'Курсор руу буцах'], KeyC: ['magnet', 'Соронз асаах, унтраах'], KeyV: ['hide', 'Зураасыг нуух, харуулах'], KeyZ: ['undo', 'Буцаах'], KeyX: ['del', 'Сонгосон зураасыг устгах'] };
+  const keyOf = n => Object.keys(KEYS).find(k => KEYS[k] === n)?.slice(3) || '';
   const isPos = n => n === 'longPosition' || n === 'shortPosition';
   const ICON = {
     cursor: 'M12 3v6M12 15v6M3 12h6M15 12h6', undo: 'M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3', redo: 'm16 5 4 4-4 4M20 9H10a6 6 0 0 0 0 12h3',
     magnet: 'M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', unlock: 'M6 11h12v9H6zM9 11V7a3 3 0 0 1 5.8-1',
     eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', eyeoff: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 20 20 4',
-    trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', dash: 'M2 12h4M10 12h4M18 12h4',
+    keys: 'M3 7h18v11H3zM7 11h.01M11 11h.01M15 11h.01M18 11h.01M8 15h8', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', copy: 'M9 9h11v11H9zM5 15H4V4h11v1', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', dash: 'M2 12h4M10 12h4M18 12h4',
   };
   const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 
@@ -297,7 +301,10 @@
       cur.one = false; if (++cur.i < n) { move(cur, [...cur.points, at(p.x, p.y)]); renderBar(); return; }
     }
     if (n === 0 && cur.points.length < 2) return cancel();
-    const o = { id: cur.id, name: cur.name, points: cur.points }; cur = null; items.push(o); arm(null);
+    const o = { id: cur.id, name: cur.name, points: cur.points }; cur = null; items.push(o);
+    // Чөлөөт зураасаар дараалан олон зураас татна. Дуусгахдаа F эсвэл Esc дарна
+    if (o.name === 'brush') { commit(o); arm('brush'); return; }
+    arm(null);
     if (o.name === 'simpleAnnotation') { const k = key, t = await ask('Тэмдэглэл', 'График дээр тавих', ''); if (k !== key || !find(o.id)) return; if (!t) { drop(o); return; } o.extendData = t; }
     select(o.id); commit(o);
   }
@@ -371,20 +378,20 @@
   bar.innerHTML = btn('cursor', 'Курсор (Esc)', ICON.cursor)
     + GROUPS.map(g => `<div class="dg" data-g="${g[0]}">${btn(g[0], g[1], T[now(g)].i)}${g[2].length > 1 ? `<button class="dc" data-more="${g[0]}" aria-haspopup="menu" aria-expanded="false" title="${g[1]}: бусад" aria-label="${g[1]}: бусад"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M7 2v5H2z"/></svg></button>` : ''}</div>`).join('')
     + '<i class="dsep"></i>' + btn('undo', 'Буцаах (Ctrl+Z)', ICON.undo) + btn('redo', 'Дахин хийх (Ctrl+Y)', ICON.redo)
-    + '<i class="dsep push"></i>' + btn('magnet', 'Соронз: лааны нээлт, дээд, доод, хаалтад наах', ICON.magnet) + btn('lock', 'Бүх зураасыг түгжих', ICON.unlock) + btn('hide', 'Бүх зураасыг нуух', ICON.eye) + btn('clear', 'Бүх зураасыг устгах', ICON.trash);
+    + '<i class="dsep push"></i>' + btn('magnet', 'Соронз: лааны нээлт, дээд, доод, хаалтад наах (C)', ICON.magnet) + btn('lock', 'Бүх зураасыг түгжих', ICON.unlock) + btn('hide', 'Бүх зураасыг нуух', ICON.eye) + btn('clear', 'Бүх зураасыг устгах', ICON.trash) + btn('keys', 'Гарын товчлол (?)', ICON.keys);
   const B = d => bar.querySelector(`[data-d="${d}"]`);
   const face = (d, t, i, on) => { const b = B(d); b.title = t; b.setAttribute('aria-label', t); if (i) b.innerHTML = svg(i); if (on != null) b.setAttribute('aria-pressed', !!on); };
   // Товчнуудыг одоогийн төлөвт тааруулна
   function renderTools() {
-    face('cursor', 'Курсор (Esc)', null, !tool);
-    for (const g of GROUPS) { const n = now(g); face(g[0], T[n].t, T[n].i, tool === n); }
+    face('cursor', 'Курсор (Q эсвэл Esc)', null, !tool);
+    for (const g of GROUPS) { const n = now(g); face(g[0], T[n].t + (keyOf(n) ? ` (${keyOf(n)})` : ''), T[n].i, tool === n); B(g[0]).dataset.k = keyOf(n); }
     const h = hist.get(key); B('undo').disabled = !h?.u.length; B('redo').disabled = !h?.r.length;
-    face('magnet', 'Соронз: лааны нээлт, дээд, доод, хаалтад наах', null, magnet);
+    face('magnet', 'Соронз: лааны нээлт, дээд, доод, хаалтад наах (C)', null, magnet);
     face('lock', lockAll ? 'Бүх түгжээг тайлах' : 'Бүх зураасыг түгжих', lockAll ? ICON.lock : ICON.unlock, lockAll);
-    face('hide', hidden ? 'Зураасуудыг буцааж харуулах' : 'Бүх зураасыг нуух', hidden ? ICON.eyeoff : ICON.eye, hidden);
+    face('hide', hidden ? 'Зураасуудыг буцааж харуулах' : 'Бүх зураасыг нуух (V)', hidden ? ICON.eyeoff : ICON.eye, hidden);
     B('hide').disabled = B('clear').disabled = !items.length;
   }
-  const menu = (a, g) => openFly(a, `<b>${g[1]}</b>` + g[2].map(n => `<button data-v="${n}" aria-pressed="${n === now(g)}">${svg(T[n].i)}<span>${T[n].t}</span></button>`).join(''), 'menu', innerWidth > 900, arm);
+  const menu = (a, g) => openFly(a, `<b>${g[1]}</b>` + g[2].map(n => `<button data-v="${n}" aria-pressed="${n === now(g)}">${svg(T[n].i)}<span>${T[n].t}</span>${keyOf(n) ? `<kbd>${keyOf(n)}</kbd>` : ''}</button>`).join(''), 'menu', innerWidth > 900, arm);
   bar.onclick = async e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset.d, g = GROUPS.find(g => g[0] === (b.dataset.more || d));
@@ -392,6 +399,7 @@
     if (g) { const a = b.parentElement.querySelector('.dc') || b; if (b.dataset.more || (tool === now(g) && g[2].length > 1)) return menu(a, g); return arm(tool === now(g) ? null : now(g)); }
     closeFly();
     if (d === 'cursor') arm(null);
+    else if (d === 'keys') help();
     else if (d === 'undo') undo();
     else if (d === 'redo') redo();
     else if (d === 'magnet') { magnet = magnet ? 0 : 1; store.set('draw.magnet', magnet); renderTools(); }
@@ -430,11 +438,27 @@
   };
 
   // ---------- ТОВЧЛУУР ----------
+  // Бүх товчлолын жагсаалт
+  const dlg = document.createElement('dialog'); dlg.id = 'keyDlg'; document.body.append(dlg);
+  function help() {
+    const row = (k, t) => `<li><kbd>${k}</kbd><span>${t}</span></li>`;
+    dlg.innerHTML = `<div class="dhead"><b>Гарын товчлол</b><button class="x" aria-label="Хаах">×</button></div><div class="keys"><h3>Зурах</h3><ul>${Object.entries(KEYS).map(([k, n]) => row(k.slice(3), T[n].t)).join('')}</ul>
+      <h3>Үйлдэл</h3><ul>${Object.entries(ACTS).map(([k, a]) => row(k.slice(3), a[1])).join('')}${row('Enter', 'Хэрэгсэл хайх')}${row('← →', 'Replay: нэг лаа ухраах, урагшлуулах')}${row('Space', 'Replay: тоглуулах, зогсоох')}</ul>
+      <p class="about">Ижил товчийг дахин дарвал курсор руу буцна. Чөлөөт зураас (F) дараалан олон зурна. Кирилл гар дээр ч яг ижил байрлалын товч ажиллана.</p></div>`;
+    dlg.querySelector('.x').onclick = () => dlg.close(); dlg.showModal();
+  }
   addEventListener('keydown', e => {
     // Бичиж байх үед болон цонх нээлттэй үед оролцохгүй
     const t = e.target; if (t.isContentEditable || /SELECT|TEXTAREA/.test(t.tagName) || (t.tagName === 'INPUT' && !/range|checkbox|radio/.test(t.type)) || document.querySelector('dialog[open]')) return;
     // Кирилл гар дээр ч ажиллахын тулд үсгийг биш товчны байрлалыг шалгана
     if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.code === 'KeyZ' || e.code === 'KeyY')) { e.preventDefault(); return e.code === 'KeyY' || e.shiftKey ? redo() : undo(); }
+    // Нэг үсгийн товчлол: хэрэгслийг барина, дахин дарвал тавина
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !S.pick && S.bars.length) {
+      if (KEYS[e.code]) { e.preventDefault(); return arm(tool === KEYS[e.code] ? null : KEYS[e.code]); }
+      const a = ACTS[e.code]?.[0];
+      if (a) { e.preventDefault(); return a === 'del' ? sel() && !locked(sel()) && del(sel()) : B(a).disabled ? undefined : B(a).click(); }
+      if (e.key === '?') { e.preventDefault(); return help(); }
+    }
     if (e.key === 'Escape') { if (!fly.hidden) return closeFly(); if (tool || drag) return arm(null); if (S.sel) select(null); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && sel()) { e.preventDefault(); del(sel()); }
   });
