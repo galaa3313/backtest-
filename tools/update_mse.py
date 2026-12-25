@@ -23,7 +23,7 @@ from pathlib import Path
 URL = "https://stock.bbe.mn/Home/"
 OUT = Path(__file__).resolve().parent.parent / "data" / "mse"
 # Хувьцаа хуваах үед түгээмэл хэрэглэдэг харьцаанууд
-NICE = [2, 3, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
+NICE = [2, 3, 4, 5, 6, 10, 20, 25, 50, 100, 200, 500, 1000]
 
 
 last_call = 0.0
@@ -100,39 +100,34 @@ def adjust(rows, start):
     return out
 
 
-def merge(old, new):
-    """Байгаа түүхийн араас шинэ өдрүүдийг залгана. Давхцсан өдрүүдийн хаалт таарахгүй бол залгахгүй."""
+def merge(old, raw):
+    """Байгаа түүхийг эх сурвалжийнхтай нэгтгэнэ: араас нь шинэ өдрүүд, өмнөөс нь дутуу хуучин өдрүүд.
+    Хоёуланг нь ижил дүрмээр хуваалтад тохируулж тулгана. Хаалт нь таарахгүй бол юу ч өөрчлөхгүй."""
+    new = [r[:] for r in raw]
+    found = adjust(new, 1)
     rows, last = [r[:] for r in old["rows"]], old["rows"][-1][0]
-    have = {r[0]: r[4] for r in rows[-40:]}
-    both = [(have[r[0]], r[4]) for r in new if r[0] in have]
-    good = sum(abs(a / b - 1) < 0.005 for a, b in both)
+    # Манай сүүлийн өдрөөс хойш хуваалт болсон бол хуучин үнээ шинэ хэмжээнд шилжүүлнэ
+    late = [x for x in found if x[0] > last]
+    for _, k in late:
+        for r in rows:
+            r[1:5] = [round(x / k, 4 if x / k < 10 else 2) for x in r[1:5]]
+            if r[5] is not None:
+                r[5] = int(round(r[5] * k))
+    full = {r[0]: r for r in new}
+    near = lambda r, tol: abs(full[r[0]][4] / r[4] - 1) < tol
+    both = [r for r in rows[-40:] if r[0] in full]
+    good = sum(near(r, 0.006) for r in both)
     if len(both) < 3 or good < len(both) * 0.8:
         raise ValueError(f"хуучин ханштай таарахгүй байна ({good}/{len(both)})")
-    # Манайд зөвхөн хаалттай байсан сүүлийн өдрүүдийг бүтэн лаагаар солино
-    full = {r[0]: r for r in new}
-    for i, r in enumerate(rows):
-        f = full.get(r[0])
-        if f and r[5] is None and abs(f[4] / r[4] - 1) < 0.005:
-            rows[i] = f[:]
-    add = [r for r in new if r[0] > last]
-    start = len(rows)
-    rows += add
-    splits = old["splits"] + adjust(rows, start)
-    # Эх сурвалжийн түүх манайхаас урт бол хуучин өдрүүдийг өмнө нь нэмнэ. Хуваалтаар тохируулсан хэмжээнд нь шилжүүлнэ
-    pre, mine = [r[:] for r in new if r[0] < rows[0][0]], {r[0]: r[4] for r in rows}
-    ks = sorted(r[4] / mine[r[0]] for r in new if r[0] in mine and r[0] <= rows[min(19, len(rows) - 1)][0])
-    if pre and len(ks) >= 5 and ks[-1] / ks[0] < 1.01:
-        k = ks[len(ks) // 2]
-        k = round(k) if k > 1.5 else 1 / round(1 / k) if k < 0.67 else 1
-        for r in pre:
-            r[1:5] = [x / k for x in r[1:5]]
-            r[5] = int(round(r[5] * k))
-        # Зааг дээрх хуваалтыг ч илрүүлнэ: эхлээд хуучин хэсгийг эхний өдрийн хамт тохируулна
-        n, tail = len(pre), rows
-        pre.append(rows[0][:])
-        splits = adjust(pre, 1) + splits
-        rows = pre[:n] + tail
-    return rows, splits, len(add)
+    # Манайд зөвхөн хаалттай байсан өдрүүдийг бүтэн лаагаар солино
+    head = [r for r in rows if r[0] in full][:20]
+    rows = [full[r[0]][:] if r[5] is None and r[0] in full and near(r, 0.006) else r for r in rows]
+    add, pre = [r for r in new if r[0] > last], [r for r in new if r[0] < rows[0][0]]
+    # Эхний өдрүүд нь бас таарч байвал эх сурвалжийн илүү урт түүхийг өмнө нь нэмнэ
+    if len(head) < 5 or sum(near(r, 0.01) for r in head) < len(head) * 0.9:
+        pre = []
+    first = rows[0][0]
+    return pre + rows + add, [x for x in found if x[0] <= first and pre] + old["splits"] + late, len(add)
 
 
 def load(f):
