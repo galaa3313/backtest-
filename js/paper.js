@@ -10,12 +10,14 @@ const Paper = (() => {
   const index = (bars, at) => { let a = 0, z = bars.length - 1; while (a < z) { const m = (a + z + 1) >> 1; if (bars[m].timestamp < at) a = m; else z = m - 1; } return a; };
   // Дансны байдлыг бичлэг болгоно. now өгвөл тэр цагаас хойш болсныг буцаана (ухраах үед)
   function recs(A, now = Infinity) {
-    return [...A.closed, ...A.open].filter(p => p.at <= now).map(p => p.at1 > now ? { ...p, at1: 0, xpx: 0, why: '' } : { ...p });
+    return [...A.closed, ...A.open].filter(p => p.at <= now).map(p => p.at1 > now ? { ...p, at1: 0, t1: 0, xpx: 0, why: '' } : { ...p });
   }
   function run(bars, k, acc, ev, base, seg) {
     const when = acc.when || (i => bars[i + 1]?.timestamp ?? bars[i].timestamp + 1);   // тухайн лаа хаагдсан цаг
     const fee = acc.fee / 100, slip = acc.slip / 100;
     const A = { bal: acc.cap, open: [], closed: [], errs: [] };
+    // t0, t1 = нээсэн, хаасан жинхэнэ мөч: амралтын өдрийг дараагийн лаа хүртэл сунгаж тооцохгүй
+    const end = i => { const t = bars[i].timestamp, w = when(i); return acc.len && (w === t + 1 || w > t + acc.len) ? t + acc.len : w; };   // w = t + 1: датаны хамгийн сүүлийн лаа
     for (const r of base?.recs || []) {
       const p = { ...r, i: index(bars, r.at) };
       if (p.at1) { p.j = index(bars, p.at1); A.closed.push(p); A.bal += p.pnl; } else { A.open.push(p); A.bal -= p.fee; }
@@ -30,7 +32,7 @@ const Paper = (() => {
       const part = Math.min(1, lots / p.lots), px = why === 'TP' ? raw : raw * (1 - p.dir * slip), ts = bars[i].timestamp;
       const q = p.q * part, out = q * px * acc.rate(ts, px) * fee, gross = profit(p, px, ts) * part, pnl = gross - out - p.fee * part;
       A.bal += gross - out;
-      A.closed.push({ ...p, id: p.id + '-' + ++cut, at1: now ?? when(i), q, fee: p.fee * part, lots: p.lots * part, margin: p.margin * part, j: i, xpx: px, why, pnl, pct: pnl / (p.margin * part * acc.lev) * 100 });
+      A.closed.push({ ...p, id: p.id + '-' + ++cut, at1: now ?? when(i), t1: now ? Math.min(now, bars[i].timestamp + (acc.len || Infinity)) : end(i), q, fee: p.fee * part, lots: p.lots * part, margin: p.margin * part, j: i, xpx: px, why, pnl, pct: pnl / (p.margin * part * acc.lev) * 100 });
       if (part > 1 - 1e-9) A.open.splice(A.open.indexOf(p), 1);
       else { p.q -= q; p.lots -= lots; p.margin *= 1 - part; p.fee *= 1 - part; }
     }
@@ -70,7 +72,7 @@ const Paper = (() => {
         const px = b.close * (1 + e.dir * slip), q = e.lots * acc.size, val = q * px * acc.rate(b.timestamp, px), margin = val / acc.lev, f = val * fee;
         if (A.open.some(x => x.dir !== e.dir)) return A.errs.push([e.id, 'dir']);
         if (margin + f > state(i).free * (1 + 1e-9)) return A.errs.push([e.id, 'free']);
-        A.bal -= f; A.open.push({ id: e.id, dir: e.dir, lots: e.lots, q, px, margin, fee: f, sl: e.sl || 0, tp: e.tp || 0, i, at: when(i), seen: e.seen });
+        A.bal -= f; A.open.push({ id: e.id, dir: e.dir, lots: e.lots, q, px, margin, fee: f, sl: e.sl || 0, tp: e.tp || 0, i, at: when(i), t0: end(i), seen: e.seen });
       }
     }
     let n = 0;
@@ -81,7 +83,7 @@ const Paper = (() => {
     if (seg && A.open.length) { now = seg.at; walk(k - 1, seg); }
     Object.assign(A, state(k - 1));
     // Позиц бүрийн одоогийн ашиг (pct нь позицын үнийн дүнд харьцуулсан, шимтгэл орсон). Орох шимтгэлийг хассан, гарах шимтгэл хараахан ороогүй
-    for (const p of A.open) { const c = bars[k - 1].close; p.pnl = profit(p, c, bars[k - 1].timestamp) - p.fee; p.pct = p.pnl / (p.margin * acc.lev) * 100; }
+    for (const p of A.open) { const c = bars[k - 1].close; p.t1 = 0; p.held = end(k - 1) - p.t0; p.pnl = profit(p, c, bars[k - 1].timestamp) - p.fee; p.pct = p.pnl / (p.margin * acc.lev) * 100; }
     A.stop = A.open.length ? stopPx(bars[k - 1].timestamp, bars[k - 1].close) : null;
     return A;
   }

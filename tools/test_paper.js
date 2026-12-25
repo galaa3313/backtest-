@@ -44,4 +44,8 @@ const b2 = P.run(D, 2, c5, [], { k: 2, recs: P.recs(full, D[2].timestamp) }), w2
 const b1 = P.run(D, 1, c5, [], { k: 1, recs: P.recs(full, D[1].timestamp) }); near(b1.eq, P.run(D, 1, c5, evs.slice(0, 1)).eq, 'ухраалт 1');
 // Дутуу лааны үлдсэн хэсэгт SL хүрвэл хаагдана
 r = P.run(D.slice(0, 3), 3, c5, evs, null, { ...D[3], at: 9e9 }); assert.equal(r.closed.at(-1).why, 'SL'); assert.equal(r.closed.at(-1).at1, 9e9);
+// Барьсан хугацаа: баасан гарагт аваад даваад хаавал 3 өдөр (амралтын өдөр орно, илүү сунгахгүй)
+const G = B([100, 100, 100, 100], [100, 100, 100, 100], [100, 101, 99, 100]); G[1].timestamp = 3 * 864e5; G[2].timestamp = 4 * 864e5;
+r = P.run(G, 2, { ...mse, len: 864e5 }, [buy(1, 1), { k: 2, type: 'close', id: 1 }]); near(r.closed[0].t1 - r.closed[0].t0, 3 * 864e5, 'хугацаа');
+r = P.run(G, 3, { ...mse, len: 864e5 }, [buy(2, 1)]); near(r.open[0].held, 864e5, 'нээлттэй хугацаа');
 console.log('Дансны бүх шалгалт амжилттай');

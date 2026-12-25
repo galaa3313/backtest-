@@ -34,7 +34,16 @@ body.rp .kpi{margin-bottom:8px}body.rp .kpi b{font-size:15px}
   .tpos td{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;padding:2px 0}
   .tpos td:nth-child(3)::before{content:'Орсон';color:var(--mute)}.tpos td:nth-child(4)::before{content:'Одоо';color:var(--mute)}
   .tpos td:nth-child(5)::before{content:'SL';color:var(--mute)}.tpos td:nth-child(6)::before{content:'TP';color:var(--mute)}
+  /* Хаагдсан арилжаа мөн карт: барьсан хугацаа, ашиг нь шууд харагдана */
+  .tcl thead{display:none}.tcl,.tcl tbody{display:block}
+  .tcl tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  .tcl td{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;padding:2px 0;flex-wrap:wrap}
+  .tcl td:nth-child(4)::before{content:'Орсон';color:var(--mute)}.tcl td:nth-child(6)::before{content:'Гарсан';color:var(--mute)}
+  .tcl td:nth-child(7){order:1}.tcl td:nth-child(7)::before{content:'Барьсан';color:var(--mute)}.tcl td:nth-child(7) br{display:none}
+  .tcl td:nth-child(8){order:2;justify-content:flex-end}.tcl td:nth-child(9){order:3;grid-column:1/-1;font-size:15px;font-weight:650}
   .tpos td:nth-child(7){font-size:15px;font-weight:650}.tpos td:nth-child(8){justify-content:flex-end}
   body.rp #results{flex:1 1 auto!important;max-height:none}
   .tpos input{font-size:16px;width:96px}.tpos button{min-height:38px}
 }
+/* Барьсан хугацааны хураангуй */
+.tspan{width:auto;min-width:min(460px,100%)}

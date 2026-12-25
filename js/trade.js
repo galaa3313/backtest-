@@ -42,6 +42,7 @@
   function loadAcc() {
     const c = cfg(), a = store.get(accKey(), {}), ok = (v, d, lo, hi) => typeof v === 'number' && v >= lo && v <= hi ? v : d;
     acc = { cap: ok(a.cap, c.cap, 1, 1e15), lev: spec.kind === 'mse' ? 1 : ok(a.lev, spec.kind === 'fx' ? 100 : 1, 1, 1000), fee: ok(a.fee, c.fee, 0, 10), slip: ok(a.slip, c.slip, 0, 10), size: spec.size, ready: true, rate: () => 1, when: clock };
+    const t = Laa.TFS[S.m].find(x => x[0] === S.barsTf) || []; acc.len = { minute: 6e4, hour: 36e5, day: DAY, week: 7 * DAY, month: 31 * DAY }[t[2]] * t[3] || 0;   // нэг лааны урт
   }
   const money = (v, sign) => `${sign && v > 0 ? '+' : ''}${num(v, spec.cur === '$' ? 2 : 0)}${spec.cur}`;
   const lotsText = v => `${num(v, spec.step >= 1 ? 0 : spec.step >= .01 ? 2 : 3)} ${esc(spec.unit)}`;
@@ -64,6 +65,21 @@
     before: (recs, now) => Paper.recs({ closed: recs.filter(p => p.at1), open: recs.filter(p => !p.at1) }, now),
   };
   const traded = () => S.rp.ev.length || S.rp.base?.recs.length;
+  // Барьсан хугацааг уншихад амар болгоно: 45 мин, 4 цаг 30 мин, 2 өдөр 5 цаг, 23 өдөр
+  const held = ms => {
+    const m = Math.max(0, Math.round(ms / 6e4)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60), r = m % 60;
+    return d ? `${num(d, 0)} өдөр${h && d < 14 ? ` ${h} цаг` : ''}` : h ? `${h} цаг${r ? ` ${r} мин` : ''}` : `${r} мин`;
+  };
+  // Өдрийн график дээр амралтын өдрийг хассан арилжааны өдрийг бас хэлнэ
+  const tdays = n => Laa.canon(S.barsTf) === 'D' ? `<br><small class="mute">${num(n, 0)} арилжааны өдөр</small>` : '';
+  // Арилжааны хэв маяг: барьсан хугацаагаар нь бүлэглэнэ
+  const DAY = 864e5, SPAN = [['Day trade, 1 өдрөөс бага', DAY], ['1-7 өдөр', 7.0001 * DAY], ['1-4 долоо хоног', 28.0001 * DAY], ['1-3 сар', 92 * DAY], ['3 сараас урт', Infinity]];
+  function spans(C) {
+    const avg = L => L.length ? held(L.reduce((a, p) => a + p.t1 - p.t0, 0) / L.length) : '–', W = C.filter(p => p.pnl > 0), Z = C.filter(p => p.pnl <= 0);
+    const rows = SPAN.map(([n, hi], i) => [n, C.filter(p => p.t1 - p.t0 < hi && p.t1 - p.t0 >= (i ? SPAN[i - 1][1] : 0))]).filter(r => r[1].length);
+    return `<p class="about">Дундаж барьсан хугацаа: <b>${avg(C)}</b>. Ашигтай нь ${avg(W)}, алдагдалтай нь ${avg(Z)}.</p>
+      <div class="scroll"><table class="tspan"><thead><tr><th>Барьсан хугацаа</th><th>Тоо</th><th>Ашигтай нь</th><th>Нийт ашиг</th></tr></thead><tbody>${rows.map(([n, L]) => { const s = L.reduce((a, p) => a + p.pnl, 0); return `<tr><td>${n}</td><td>${L.length}</td><td>${num(L.filter(p => p.pnl > 0).length / L.length * 100, 0)}%</td><td class="${cls(s)}">${money(s, 1)}</td></tr>`; }).join('')}</tbody></table></div>`;
+  }
   const newForm = dir => ({ dir, lots: '', sl: '', tp: '' });
   // SL, TP-ийн анхны санал: ердийн хэлбэлзлийн (ATR 14) 2 ба 4 дахин
   function suggest(what) {
@@ -207,9 +223,9 @@
     const inp = (p, k) => `<input data-m="${k}" data-id="${p.id}" inputmode="decimal" autocomplete="off" aria-label="${k.toUpperCase()}" value="${p[k] ? +p[k].toFixed(dp()) : ''}" placeholder="–">`;
     body.innerHTML = `<div class="kpi">${kpis()}</div>
       <div class="ttabs"><button data-r="open" aria-pressed="${rtab === 'open'}">Нээлттэй позиц ${O.length}</button><button data-r="closed" aria-pressed="${rtab === 'closed'}">Хаагдсан ${C.length}</button>${traded() ? '<button data-r="reset">Данс шинээр эхлэх</button>' : ''}</div>`
-      + (rtab === 'open' ? (O.length ? `<div class="scroll"><table class="tpos"><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Орсон ханш</th><th>Одоо</th><th>SL</th><th>TP</th><th>Ашиг</th><th></th></tr></thead><tbody>${O.map(p => `<tr><td>${side(p)} <small class="mute">${date(S.bars[p.i].timestamp)}</small></td><td>${lotsText(p.lots)}</td><td>${price(p.px)}</td><td>${price(bar().close)}</td><td>${inp(p, 'sl')}</td><td>${inp(p, 'tp')}</td><td data-pl="${p.id}" class="${cls(p.pnl)}">${pl(p)}</td><td>${round(p.lots / 2) > 0 && p.lots > spec.step ? `<button class="ghost" data-half="${p.id}">Хагасыг</button> ` : ''}<button class="ghost" data-x="${p.id}">Хаах</button></td></tr>`).join('')}</tbody></table></div>${O.length > 1 ? `<p class="about">Нийт ${lotsText(O.reduce((a, p) => a + p.lots, 0))}, дундаж орсон ханш <b>${price(O.reduce((a, p) => a + p.px * p.lots, 0) / O.reduce((a, p) => a + p.lots, 0))}</b>, нийлбэр ашиг <b class="${cls(O.reduce((a, p) => a + p.pnl, 0))}">${money(O.reduce((a, p) => a + p.pnl, 0), 1)}</b></p>` : ''}${A.stop ? `<p class="about">Ханш ${price(A.stop)} хүрвэл барьцаа дуусаж, бүх позиц хүчээр хаагдана.</p>` : ''}`
+      + (rtab === 'open' ? (O.length ? `<div class="scroll"><table class="tpos"><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Орсон ханш</th><th>Одоо</th><th>SL</th><th>TP</th><th>Ашиг</th><th></th></tr></thead><tbody>${O.map(p => `<tr><td>${side(p)} <small class="mute">${date(S.bars[p.i].timestamp)}, ${held(p.held)}</small></td><td>${lotsText(p.lots)}</td><td>${price(p.px)}</td><td>${price(bar().close)}</td><td>${inp(p, 'sl')}</td><td>${inp(p, 'tp')}</td><td data-pl="${p.id}" class="${cls(p.pnl)}">${pl(p)}</td><td>${round(p.lots / 2) > 0 && p.lots > spec.step ? `<button class="ghost" data-half="${p.id}">Хагасыг</button> ` : ''}<button class="ghost" data-x="${p.id}">Хаах</button></td></tr>`).join('')}</tbody></table></div>${O.length > 1 ? `<p class="about">Нийт ${lotsText(O.reduce((a, p) => a + p.lots, 0))}, дундаж орсон ханш <b>${price(O.reduce((a, p) => a + p.px * p.lots, 0) / O.reduce((a, p) => a + p.lots, 0))}</b>, нийлбэр ашиг <b class="${cls(O.reduce((a, p) => a + p.pnl, 0))}">${money(O.reduce((a, p) => a + p.pnl, 0), 1)}</b></p>` : ''}${A.stop ? `<p class="about">Ханш ${price(A.stop)} хүрвэл барьцаа дуусаж, бүх позиц хүчээр хаагдана.</p>` : ''}`
         : '<p class="mute">Нээлттэй позиц алга. "Авах" дарж хэмжээ, SL, TP-гээ оруулна уу. Гарын товч: сум = урагш, хойш нэг лаа, Space = тоглуулах.</p>')
-        : C.length ? `<p class="about">${C.length} арилжаа, ${num(win / C.length * 100, 0)}% нь ашигтай.${seen ? ` Үүнээс ${seen}-г өмнө нь үзсэн хэсэгт нээсэн тул дүнд бүү тооц.` : ''}</p><div class="scroll"><table><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Нээсэн</th><th>Ханш</th><th>Хаасан</th><th>Ханш</th><th>Шалтгаан</th><th>Ашиг</th></tr></thead><tbody>${[...C].reverse().map(p => `<tr><td>${side(p)}</td><td>${lotsText(p.lots)}</td><td>${date(S.bars[p.i].timestamp)}</td><td>${price(p.px)}</td><td>${date(S.bars[p.j].timestamp)}</td><td>${price(p.xpx)}</td><td>${p.why === 'Барьцаа' ? 'Барьцаа дууссан' : p.why}</td><td class="${cls(p.pnl)}">${pl(p)}</td></tr>`).join('')}</tbody></table></div>`
+        : C.length ? `<p class="about">${C.length} арилжаа, ${num(win / C.length * 100, 0)}% нь ашигтай.${seen ? ` Үүнээс ${seen}-г өмнө нь үзсэн хэсэгт нээсэн тул дүнд бүү тооц.` : ''}</p><div class="scroll"><table class="tcl"><thead><tr><th>Тал</th><th>Хэмжээ</th><th>Нээсэн</th><th>Ханш</th><th>Хаасан</th><th>Ханш</th><th>Барьсан</th><th>Шалтгаан</th><th>Ашиг</th></tr></thead><tbody>${[...C].reverse().map(p => `<tr><td>${side(p)}</td><td>${lotsText(p.lots)}</td><td>${date(S.bars[p.i].timestamp)}</td><td>${price(p.px)}</td><td>${date(S.bars[p.j].timestamp)}</td><td>${price(p.xpx)}</td><td><b>${held(p.t1 - p.t0)}</b>${tdays(p.j - p.i)}</td><td>${p.why === 'Барьцаа' ? 'Барьцаа дууссан' : p.why}</td><td class="${cls(p.pnl)}">${pl(p)}</td></tr>`).join('')}</tbody></table></div>${spans(C)}`
           : '<p class="mute">Хаагдсан арилжаа алга.</p>');
   }
   body.addEventListener('click', e => {
@@ -279,7 +295,7 @@
   });
   let marks = '';
   function marker() {
-    const M = !S.rp || !A ? [] : [...A.closed, ...A.open].map(p => [p.i, p.px, p.at1 ? p.j : S.rp.k - 1, p.at1 ? p.xpx : bar().close, { dir: p.dir, open: !p.at1, c: p.pnl >= 0 ? '--up' : '--dn', from: p.dir > 0 ? 'Авав' : 'Зарав', to: `${p.why === 'Гараар' ? 'Хаав' : p.why || ''} ${pct(p.pct)}` }]);
+    const M = !S.rp || !A ? [] : [...A.closed, ...A.open].map(p => [p.i, p.px, p.at1 ? p.j : S.rp.k - 1, p.at1 ? p.xpx : bar().close, { dir: p.dir, open: !p.at1, c: p.pnl >= 0 ? '--up' : '--dn', from: p.dir > 0 ? 'Авав' : 'Зарав', to: `${p.why === 'Гараар' ? 'Хаав' : p.why || ''} ${pct(p.pct)}${p.t1 ? ', ' + held(p.t1 - p.t0) : ''}` }]);
     const key = JSON.stringify(M); if (key === marks) return; marks = key;
     chart.removeOverlay({ groupId: 'rpm' });
     for (const [i, v, j, w, x] of M) chart.createOverlay({ name: 'laaTrade', groupId: 'rpm', lock: true, needDefaultPointFigure: false, extendData: x, points: [{ timestamp: S.bars[i].timestamp, value: v }, { timestamp: S.bars[j].timestamp, value: w }] });
@@ -291,7 +307,7 @@
     A = run();
     // TP, SL ажиллавал тоглуулахыг зогсоож мэдэгдэнэ
     const fresh = A.closed.slice(nClosed).filter(p => p.why !== 'Гараар' && p.j === r.k - 1); nClosed = A.closed.length;
-    if (fresh.length) { rpStop(); notice(fresh.map(p => `${p.why === 'Барьцаа' ? 'Барьцаа дуусаж позиц хүчээр хаагдлаа' : p.why + ' ажиллалаа'}: ${money(p.pnl, 1)}`).join('. ')); }
+    if (fresh.length) { rpStop(); notice(fresh.map(p => `${p.why === 'Барьцаа' ? 'Барьцаа дуусаж позиц хүчээр хаагдлаа' : p.why + ' ажиллалаа'}: ${money(p.pnl, 1)}, ${held(p.t1 - p.t0)} барьсан`).join('. ')); }
     const t = A.eq - acc.cap, un = A.open.reduce((a, p) => a + p.pnl, 0);
     $('rpInfo').innerHTML = `${date(bar().timestamp)} <span class="mute">Данс</span> <b>${money(A.eq)}</b> <b class="${cls(t)}">${pct2(t / acc.cap * 100)}</b>${A.open.length ? ` <span class="mute">Нээлттэй</span> <b class="${cls(un)}">${money(un, 1)}</b>` : ''}`;
     $('rpSell').disabled = !A.open.length; $('rpSell').textContent = A.open.length > 1 ? 'Бүгдийг хаах' : 'Хаах';
