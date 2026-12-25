@@ -233,18 +233,18 @@ const Data = (() => {
 
   // Binance-ээс сүүлийн ~4000 лааг хуудаслаж татна
   async function crypto(sym, interval) {
-    let end = 0, all = [];
-    for (let page = 0; page < 4; page++) {
-      let rows;
-      try { rows = await ask('klines', { symbol: sym, interval, limit: 1000, ...(end && { endTime: end }) }); }
-      catch (e) {
-        if (e.code === -1121) throw new Error(`"${sym}" гэсэн хослол Binance дээр алга. Жишээ нь BTCUSDT гэж бичнэ үү.`);
-        if (all.length) break;                                // эхний хэсэг нь ирсэн бол түүгээрээ үргэлжлүүлнэ
-        throw e;
-      }
-      all = rows.concat(all);                                 // хуучин лаануудыг урд нь залгана
-      if (rows.length < 1000) break;                          // түүхийн эхэнд хүрсэн
-      end = rows[0][0] - 1;
+    const page = end => ask('klines', { symbol: sym, interval, limit: 1000, ...(end && { endTime: end }) });
+    let all;
+    try { all = await page(0); }
+    catch (e) { if (e.code === -1121) throw new Error(`"${sym}" гэсэн хослол Binance дээр алга. Жишээ нь BTCUSDT гэж бичнэ үү.`); throw e; }
+    // Хуучин түүхийг зэрэг татна: нийт 20,000 лаа (1 цагийнх 2 жил гаруй). Эхэнд нь хүрвэл хоосон хариу ирнэ
+    if (all.length === 1000) {
+      const t0 = all[0][0], step = 1000 * { m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[interval.slice(-1)] * parseInt(interval), seen = new Map(), ends = [];
+      for (let p = 0; p < 19 && t0 - 1 - p * step > 1483e9; p++) ends.push(t0 - 1 - p * step);   // Binance 2017 оноос эхэлсэн
+      const old = await Promise.allSettled(ends.map(page));
+      // Нэг хэсэг нь дутвал түүнээс хуучныг хаяна: дундаа цоорхойтой түүх харуулахгүй
+      const cut = old.findIndex(r => r.status !== 'fulfilled'); for (const r of cut < 0 ? old : old.slice(0, cut)) for (const x of r.value) seen.set(x[0], x);
+      for (const x of all) seen.set(x[0], x); all = [...seen.values()].sort((a, b) => a[0] - b[0]);
     }
     // Хаагдаагүй байгаа сүүлийн лааг хасна: дохио нь эцсийнх биш
     return all.filter(r => r[6] < Date.now()).map(r => ({ timestamp: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));

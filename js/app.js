@@ -16,7 +16,7 @@
   const num = (v, d) => v == null || isNaN(v) ? '–' : v === Infinity ? '∞' : v.toLocaleString('en-US', { minimumFractionDigits: d ?? 0, maximumFractionDigits: d ?? 2 });
   const price = v => num(v, digits(v));
   // MT5 хэрэгсэлд брокерын орон (EURUSD = 5), API-ийн валютад 5 эсвэл 3 орон (иен), бусдад үнийн хэмжээгээр
-  const digits = v => S.m === 'mt5' && meta()?.d != null ? meta().d : (S.m === 'live' && S.sym.includes('/')) || (S.m === 'world' && meta()?.k === 'fx') ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
+  const digits = v => S.m === 'mt5' && meta()?.d != null ? meta().d : (S.m === 'live' && S.sym.includes('/')) || (S.m === 'world' && meta()?.k === 'fx') || S.sym === 'EURUSDT' ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
   // Хувийг тэмдэгтэй нь бичнэ: +12.3%
   const pct = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, Math.abs(v) >= 1000 ? 0 : 1) + '%';
   const pct2 = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, 2) + '%';   // ханшийн өөрчлөлтийг 2 орноор
@@ -211,7 +211,7 @@
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
-      : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
+      : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : S.m === 'crypto' ? Object.values(NEAR).find(x => x[0] === S.sym)?.[1] || '' : '');
   }
   // ---------- БОДИТ ЦАГИЙН КРИПТО ----------
   let liveOff = null;                                        // холболт таслах функц
@@ -249,8 +249,10 @@
   // ---------- ЭХ СУРВАЛЖ СОНГОХ ----------
   // Хэрэгслийг хаанаас авахыг программ өөрөө шийднэ: шууд API боломжгүй бол MT5, эсвэл багцалсан дата
   const has = (m, s) => INDEX[m].list.some(x => x.s === s);
+  // Түлхүүргүй хүнд алт, еврог Binance-ийн нээлттэй ханшаар лаатай харуулна (яг ижил биш, ойролцоо ханш)
+  const NEAR = { 'XAU/USD': ['PAXGUSDT', 'Алт: Binance дээрх PAXG токены ханш. 1 токен = 1 унци алт тул алтны ханштай ойролцоо, гэхдээ яг ижил биш.'], 'EUR/USD': ['EURUSDT', 'Евро: Binance дээрх EUR/USDT ханш. EUR/USD-тэй ойролцоо, гэхдээ яг ижил биш.'] };
   function route(m, s) {
-    if (m === 'live' && (window.claude || !store.get('tdkey', ''))) { const c = s.replace('/', ''); return S.mt.includes(c) ? [m, s] : has('mt5', c) ? ['mt5', c] : has('world', c) ? ['world', c] : window.claude ? null : [m, s]; }
+    if (m === 'live' && (window.claude || !store.get('tdkey', ''))) { const c = s.replace('/', ''); return S.mt.includes(c) ? [m, s] : has('mt5', c) ? ['mt5', c] : NEAR[s] && !window.claude ? ['crypto', NEAR[s][0]] : has('world', c) ? ['world', c] : window.claude ? null : [m, s]; }
     if (m === 'crypto' && window.claude) return has('world', s) ? ['world', s] : null;
     return m in INDEX && !has(m, s) ? null : [m, s];
   }

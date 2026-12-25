@@ -27,7 +27,7 @@
   function fmt(m, s, v) {
     if (v == null || isNaN(v)) return '–';
     const d = entry(m, s)?.d, k = kind(m, s);
-    return num(v, m === 'mt5' && d != null ? d : k === 'fx' || k === 'metal' ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5);
+    return num(v, m === 'mt5' && d != null ? d : k === 'fx' || k === 'metal' || s === 'EURUSDT' ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5);
   }
   // Бүх мэдэгдэж байгаа хэрэгслийн нэр: түлхүүр -> нэр. MT5-ын жагсаалт хожуу ирдэг тул шаардахад дахин угсарна
   let names = null;
