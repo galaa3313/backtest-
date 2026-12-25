@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["GHC"]={"full":0,"splits":[],"rows":[[19991209,80.0,80.0,80.0,80.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["GHC"]={"full":2,"splits":[],"rows":[[19991209,80.0,80.0,80.0,80.0,null],
 [20000517,100.0,100.0,100.0,100.0,null],
 [20011108,380.0,380.0,380.0,380.0,null],
 [20021111,35.0,35.0,35.0,35.0,null],

@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["NXE"]={"full":0,"splits":[],"rows":[[19991209,30.0,30.0,30.0,30.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["NXE"]={"full":2,"splits":[],"rows":[[19991209,30.0,30.0,30.0,30.0,null],
 [20000107,49.0,49.0,49.0,49.0,null],
 [20000117,20.0,20.0,20.0,20.0,null],
 [20000119,50.0,50.0,50.0,50.0,null],

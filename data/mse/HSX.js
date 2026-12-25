@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["HSX"]={"full":0,"splits":[],"rows":[[20021113,16.0,16.0,16.0,16.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["HSX"]={"full":2,"splits":[],"rows":[[20021113,16.0,16.0,16.0,16.0,null],
 [20021121,17.0,17.0,17.0,17.0,null],
 [20021209,17.0,17.0,17.0,17.0,null],
 [20030103,18.0,18.0,18.0,18.0,null],

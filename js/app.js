@@ -455,6 +455,7 @@
     if (!s.n && !R.open) warns.push('Энэ хугацаанд авах дүрэм нэг ч удаа биелээгүй. Нөхцөлөө сулруулж үзнэ үү.');
     else if (s.n < 30) warns.push(`Ердөө ${s.n} арилжаа байна. 30-аас цөөн үед дүн нь азаар гарсан байх магадлал өндөр.`);
     if (R.capped) warns.push(`${R.capped} удаа зах зээл дээр хүссэн хэмжээгээр арилжих ширхэг хүрээгүй тул хэмжээг нь багасгаж, хэсэгчилсэн.`);
+    if (S.m === 'mse' && meta()?.full === 2 && S.bars[0].timestamp < Date.UTC(2020, 11, 24)) warns.push('2020-12-24-өөс өмнөх лаанууд зөвхөн хаалттай. Тэр үед алдагдлын хязгаар, ашгийн зорилт, ширхгийн хязгаар бүдүүвч тооцогдоно.');
     if (S.m === 'mse' && !meta()?.full) warns.push('Зөвхөн хаалтын ханшаар тооцсон. Ширхгийн хязгаар ажиллаагүй.');
     if (S.m === 'mse' && S.bars[R.s].timestamp < SAFE - 7 * 864e5) warns.push('2008-2012 оны дата биржид алга, түүнээс өмнөх ханш олон дахин үсэрсэн тул энэ дүн бодит бус байж болно.');
     if (S.m === 'world' && !meta()?.full) warns.push('Өдөрт нэг ханштай тул алдагдлын хязгаар, ашгийн зорилт бүдүүвч тооцогдоно.');
@@ -570,7 +571,7 @@
   }
   async function runScan() {
     const wm = S.m === 'world' || S.m === 'mt5' || !MSE_INDEX.list.length; S.scanM = S.m === 'mt5' ? 'mt5' : wm ? 'world' : 'mse'; const I = INDEX[S.scanM];
-    S.scanAll = $('scanAll').checked; const list = I.list.filter(x => (x.full || S.scanAll) && (x.k !== 'index' || S.scanM === 'mt5')), rows = [];
+    S.scanAll = $('scanAll').checked; const list = I.list.filter(x => ((S.scanM === 'mse' ? x.full === 1 : x.full) || S.scanAll) && (x.k !== 'index' || S.scanM === 'mt5')), rows = [];
     $('scanGo').disabled = true;
     // Тухайн зах зээлийн тохиргоо. Хуучин түүхийг оруулах эсэхийг мөн эндээс авна
     const k = S.scanM, mc = { ...CFG[k], ...store.get('cfg.' + k, {}), ...(S.cfg[k] || {}) }, fresh = wm || mc.old ? 0 : SAFE;
@@ -744,7 +745,7 @@
     } else if (mkt === 'mse') {
       const L = MSE_INDEX.list.filter(x => hit(x.s, x.n));
       const u = String(MSE_INDEX.updated);
-      el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: open.mse.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t}-р ангилал, ${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${S.rp ? '' : `${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small>`}</span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
+      el.innerHTML = `<p class="pad mute" style="margin:0">Дата ${u.slice(0, 4)}-${u.slice(4, 6)}-${u.slice(6)} хүртэл. Эх сурвалж: stock.bbe.mn</p>` + (L.map(x => `<button class="item" data-s="${x.s}"><b>${x.s}</b><span>${esc(x.n)}<br><small>${x.t ? x.t + '-р ангилал, ' : ''}${String(x.first || x.last).slice(0, 4)} оноос, ${num(x.days)} өдөр${x.full ? '' : ', зөвхөн хаалт'}</small></span><span style="text-align:right">${S.rp ? '' : `${price(x.c)}<br><small class="${cls(x.chg)}">${pct(x.chg)}</small>`}</span></button>`).join('') || '<p class="pad">Олдсонгүй. Биржийн кодоор нь (жишээ нь APU) хайж үзнэ үү.</p>');
     } else if (mkt === 'world') {
       const KIND = { index: 'Индекс', etf: 'ETF сан', stock: 'АНУ-ын хувьцаа', crypto: 'Крипто', fx: 'Валют', oil: 'Нефть, хий' }, u = String(WORLD_INDEX.updated);
       let prev = ''; // шинэ бүлэг эхлэхэд гарчиг тавина

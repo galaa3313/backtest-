@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["HBZ"]={"full":0,"splits":[],"rows":[[19991209,60.0,60.0,60.0,60.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["HBZ"]={"full":2,"splits":[],"rows":[[19991209,60.0,60.0,60.0,60.0,null],
 [20000322,10.0,10.0,10.0,10.0,null],
 [20000503,10.0,10.0,10.0,10.0,null],
 [20000816,15.0,15.0,15.0,15.0,null],

@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   workflow_run:                 # дата шинэчилдэг ажил дууссаны дараа дахин байршуулна
-    workflows: [World data]
+    workflows: [World data, MSE data]
     types: [completed]
   workflow_dispatch:            # гараар ажиллуулах товч
 permissions:

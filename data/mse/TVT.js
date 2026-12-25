@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["TVT"]={"full":0,"splits":[],"rows":[[19991209,40.0,40.0,40.0,40.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["TVT"]={"full":2,"splits":[],"rows":[[19991209,40.0,40.0,40.0,40.0,null],
 [20000412,15.0,15.0,15.0,15.0,null],
 [20000421,40.0,40.0,40.0,40.0,null],
 [20000428,40.0,40.0,40.0,40.0,null],

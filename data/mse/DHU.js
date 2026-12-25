@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["DHU"]={"full":0,"splits":[],"rows":[[19991209,16.0,16.0,16.0,16.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["DHU"]={"full":2,"splits":[],"rows":[[19991209,16.0,16.0,16.0,16.0,null],
 [20000104,15.0,15.0,15.0,15.0,null],
 [20000114,19.0,19.0,19.0,19.0,null],
 [20000117,40.0,40.0,40.0,40.0,null],

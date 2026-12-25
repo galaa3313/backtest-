@@ -52,7 +52,7 @@
   const live = i => LIVE[i][1].map(x => ['live', x[0]]);
   const READY = [
     // Идэвхтэй = бүтэн дататай, хамгийн сүүлийн өдрөөс 14 хоногийн дотор арилжаалагдсан
-    ['r-mse', 'МХБ идэвхтэй', () => { const L = INDEX.mse.list.filter(x => x.full), end = Data.day(Math.max(0, ...L.map(x => x.last))); return L.filter(x => end - Data.day(x.last) <= 14 * DAY).map(x => ['mse', x.s]); }],
+    ['r-mse', 'МХБ идэвхтэй', () => { const L = INDEX.mse.list.filter(x => x.full === 1), end = Data.day(Math.max(0, ...L.map(x => x.last))); return L.filter(x => end - Data.day(x.last) <= 14 * DAY).map(x => ['mse', x.s]); }],
     ['r-fx', 'Валют ба алт', () => [...live(0), ...live(1).slice(0, 8)]],
     ['r-crypto', 'Крипто', () => Data.CRYPTO.filter(x => x[0] !== 'EURUSDT').map(x => ['crypto', x[0]])],
     ['r-us', 'АНУ', () => [...live(2).slice(0, 4), ...live(3)]],

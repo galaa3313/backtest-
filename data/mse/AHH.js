@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["AHH"]={"full":0,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["AHH"]={"full":2,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
 [19991213,10.0,10.0,10.0,10.0,null],
 [20000125,10.0,10.0,10.0,10.0,null],
 [20000128,10.0,10.0,10.0,10.0,null],

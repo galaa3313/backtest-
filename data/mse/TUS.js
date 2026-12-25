@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["TUS"]={"full":0,"splits":[],"rows":[[19991209,15.0,15.0,15.0,15.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["TUS"]={"full":2,"splits":[],"rows":[[19991209,15.0,15.0,15.0,15.0,null],
 [19991210,16.0,16.0,16.0,16.0,null],
 [19991214,15.0,15.0,15.0,15.0,null],
 [19991221,16.0,16.0,16.0,16.0,null],

@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["BHL"]={"full":0,"splits":[],"rows":[[20040802,20.0,20.0,20.0,20.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["BHL"]={"full":2,"splits":[],"rows":[[20040802,20.0,20.0,20.0,20.0,null],
 [20040804,20.0,20.0,20.0,20.0,null],
 [20040805,20.0,20.0,20.0,20.0,null],
 [20040806,20.0,20.0,20.0,20.0,null],

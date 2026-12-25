@@ -1,0 +1,22 @@
+# МХБ-ийн ханшийг арилжаа (10:00-13:00) дууссаны дараа stock.bbe.mn-ээс шинэчилнэ. Биржийн open.mse.mn-д хандахгүй
+name: MSE data
+on:
+  schedule:
+    - cron: "41 6 * * 1-5"   # Улаанбаатарын цагаар 14:41
+  workflow_dispatch:          # Actions цэснээс гараар ажиллуулах товч
+permissions:
+  contents: write             # шинэ датаг репо руу бичих эрх
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4        # репог татна
+      - uses: actions/setup-python@v5    # Python суулгана
+        with: { python-version: "3.12" }
+      - run: python tools/update_mse.py  # зөвхөн арилжаалагдсан хувьцаанууд
+      - run: |                           # өөрчлөлт байвал хадгална
+          git config user.name "data-bot"
+          git config user.email "data-bot@users.noreply.github.com"
+          git add data
+          git diff --cached --quiet || (git commit -m "MSE data" && git pull --rebase -q && git push)

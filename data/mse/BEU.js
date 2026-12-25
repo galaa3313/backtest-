@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["BEU"]={"full":0,"splits":[],"rows":[[20030313,24.0,24.0,24.0,24.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["BEU"]={"full":2,"splits":[],"rows":[[20030313,24.0,24.0,24.0,24.0,null],
 [20050119,1.0,1.0,1.0,1.0,null],
 [20050225,15.0,15.0,15.0,15.0,null],
 [20060419,25.0,25.0,25.0,25.0,null],

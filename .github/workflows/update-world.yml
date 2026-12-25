@@ -1,4 +1,4 @@
-# Валют, нефтийн ханшийг ажлын өдөр бүр шинэчилнэ. МХБ-ийн ханшийг stock.bbe.mn-ээс авна, биржийн open.mse.mn-д хандахгүй
+# Валют, нефтийн ханшийг ажлын өдөр бүр шинэчилнэ. МХБ-ийн ханш тусдаа ажилтай: update-mse.yml
 name: World data
 on:
   schedule:
@@ -14,8 +14,6 @@ jobs:
       - uses: actions/checkout@v4        # репог татна
       - uses: actions/setup-python@v5    # Python суулгана
         with: { python-version: "3.12" }
-      - run: python tools/update_mse.py              # МХБ-ийн өдрийн ханш
-        continue-on-error: true                      # нэг эх сурвалж ажиллахгүй байсан ч нөгөөг нь зогсоохгүй
       - run: python tools/update_world.py --public   # гадаад зах зээл
       - run: |                           # өөрчлөлт байвал хадгална
           git config user.name "data-bot"

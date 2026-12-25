@@ -1,31 +1,61 @@
 # -*- coding: utf-8 -*-
 """
 МХБ-ийн өдрийн ханшийг шинэчилнэ. Эх сурвалж: stock.bbe.mn (B.B-E, МХБ-ийн арилжааны түүх, хувь хүний нээлттэй сайт).
-Биржийн open.mse.mn-д хандахгүй. Өдөрт нэг удаа, хувьцаа бүрд нэг хүсэлт, хооронд нь 1.5 секунд зайтай.
+Биржийн open.mse.mn-д хандахгүй. Өдөрт нэг удаа, хүсэлт бүрийн хооронд 1.5 секунд зайтай.
+Хаягууд: /Home/GetTradeHistories (POST startDate, endDate) = тухайн өдөр арилжаалагдсан кодууд,
+         /Home/GetStock/КОД = бүх түүх CSV-ээр (2020-12-24-өөс), /Home/Compare = бүх компанийн нэр.
 
-    python tools/update_mse.py              # идэвхтэй бүх хувьцаа
+    python tools/update_mse.py              # сүүлийн шинэчлэлээс хойш арилжаалагдсан хувьцаанууд
     python tools/update_mse.py KHAN TDB     # зөвхөн сонгосон
 """
 import datetime as dt
+import html
 import json
 import math
 import re
 import sys
 import time
+import urllib.parse
+import urllib.error
 import urllib.request
 from pathlib import Path
 
-URL = "https://stock.bbe.mn/Home/GetStock/"
+URL = "https://stock.bbe.mn/Home/"
 OUT = Path(__file__).resolve().parent.parent / "data" / "mse"
 # Хувьцаа хуваах үед түгээмэл хэрэглэдэг харьцаанууд
 NICE = [2, 3, 4, 5, 10, 20, 25, 50, 100, 200, 500, 1000]
 
 
-def get(sym):
-    """Нэг хувьцааны CSV түүхийг татна. Сайт татгалзвал (403, 429) алдааг шууд дээш дамжуулна."""
-    req = urllib.request.Request(URL + sym, headers={"User-Agent": "LaaChart/1.0 (+https://github.com/galaa3313/backtest-)"})
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return r.read().decode("utf-8-sig")
+last_call = 0.0
+
+
+def get(path, form=None):
+    """Нэг хаягийг татна. Эзний серверт ачаалал өгөхгүйн тулд хүсэлтүүдийн хооронд 1.5 секунд хүлээнэ.
+    Сайт татгалзвал (403, 429) тойрохгүй, шууд зогсоно."""
+    global last_call
+    time.sleep(max(0, last_call + 1.5 - time.time()))
+    last_call = time.time()
+    data = urllib.parse.urlencode(form).encode() if form else None
+    req = urllib.request.Request(URL + path, data=data, headers={"User-Agent": "LaaChart/1.0 (+https://github.com/galaa3313/backtest-)"})
+    try:
+        with urllib.request.urlopen(req, timeout=40) as r:
+            return r.read().decode("utf-8-sig")
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429):
+            raise SystemExit(f"Сайт хандалтыг хаасан байна ({e.code}). Тойрохгүй, зогслоо.")
+        raise
+
+
+def traded(day):
+    """Тухайн өдөр арилжаалагдсан хувьцааны кодууд. Амралтын өдөр хоосон."""
+    d = day.isoformat()
+    return set(re.findall(r'/Home/Stock/([A-Z0-9]{1,12})"', get("GetTradeHistories", {"startDate": d, "endDate": d})))
+
+
+def names():
+    """Бүх компанийн нэр: {код: нэр}."""
+    page = html.unescape(get("Compare"))
+    return {c: re.sub(r"\s*\([A-Z0-9]+\)\s*$", "", n).strip() for c, n in re.findall(r'<option value="([A-Z0-9]{2,12})"[^>]*>\s*([^<]+?)\s*</option>', page)}
 
 
 def parse(text):
@@ -87,7 +117,22 @@ def merge(old, new):
     add = [r for r in new if r[0] > last]
     start = len(rows)
     rows += add
-    return rows, old["splits"] + adjust(rows, start), len(add)
+    splits = old["splits"] + adjust(rows, start)
+    # Эх сурвалжийн түүх манайхаас урт бол хуучин өдрүүдийг өмнө нь нэмнэ. Хуваалтаар тохируулсан хэмжээнд нь шилжүүлнэ
+    pre, mine = [r[:] for r in new if r[0] < rows[0][0]], {r[0]: r[4] for r in rows}
+    ks = sorted(r[4] / mine[r[0]] for r in new if r[0] in mine and r[0] <= rows[min(19, len(rows) - 1)][0])
+    if pre and len(ks) >= 5 and ks[-1] / ks[0] < 1.01:
+        k = ks[len(ks) // 2]
+        k = round(k) if k > 1.5 else 1 / round(1 / k) if k < 0.67 else 1
+        for r in pre:
+            r[1:5] = [x / k for x in r[1:5]]
+            r[5] = int(round(r[5] * k))
+        # Зааг дээрх хуваалтыг ч илрүүлнэ: эхлээд хуучин хэсгийг эхний өдрийн хамт тохируулна
+        n, tail = len(pre), rows
+        pre.append(rows[0][:])
+        splits = adjust(pre, 1) + splits
+        rows = pre[:n] + tail
+    return rows, splits, len(add)
 
 
 def load(f):
@@ -95,39 +140,63 @@ def load(f):
     return json.loads(s[s.index("]=") + 2:s.rindex(";")])
 
 
+def candles(rows):
+    """Сүүлийн үеийн лаа бүтэн эсэх. 2 = 2020-12-аас хойш бүтэн, түүнээс өмнө зөвхөн хаалттай."""
+    r = [x for x in rows if x[0] >= 20201224]
+    return 2 if len(r) >= 60 and sum(x[5] is not None for x in r) >= len(r) * 0.9 else 0
+
+
+def save(e, rows, splits):
+    body = json.dumps({"full": e["full"], "splits": splits, "rows": rows}, separators=(",", ":")).replace("],[", "],\n[")
+    (OUT / (e["s"] + ".js")).write_text(f'(window.MSE_DATA=window.MSE_DATA||{{}})["{e["s"]}"]={body};\n', encoding="utf-8")
+    a, b = rows[-1], rows[-2]
+    e.update(first=rows[0][0], last=a[0], c=a[4], chg=round((a[4] / b[4] - 1) * 100, 2), days=len(rows))
+
+
 def main():
     f = OUT / "index.js"
     idx = json.loads(f.read_text(encoding="utf-8").split("=", 1)[1].strip().rstrip(";"))
-    want = {a.upper() for a in sys.argv[1:]}
-    # Сүүлийн нэг жилд арилжаалагдсан хувьцаанууд
-    items = [e for e in idx["list"] if (e["s"] in want if want else e["last"] > idx["updated"] - 10000)]
-    ok = fresh = bad = 0
-    for n, e in enumerate(items):
-        if not re.fullmatch(r"[A-Z0-9]{1,12}", e["s"]):
+    have, want = {e["s"]: e for e in idx["list"]}, {a.upper() for a in sys.argv[1:]}
+    u, today = idx["updated"], (dt.datetime.now(dt.timezone.utc) + dt.timedelta(hours=8)).date()
+    if not want:
+        # Сүүлийн шинэчлэлийн өдрийг өөрийг нь оруулаад өдөр бүрээр асууна: алдагдсан, хожуу орсон мөр нөхөгдөнө
+        day = max(dt.date(u // 10000, u // 100 % 100, u % 100), today - dt.timedelta(days=30))
+        while day <= today:
+            if day.weekday() < 5:
+                want |= traded(day)
+            day += dt.timedelta(days=1)
+    new = {s for s in want if s not in have}
+    label = names() if new else {}
+    ok = fresh = added = 0
+    for s in sorted(want):
+        if not re.fullmatch(r"[A-Z0-9]{1,12}", s):
             continue
-        if n:
-            time.sleep(1.5)                                   # эзний серверт ачаалал өгөхгүй
         try:
-            p = OUT / (e["s"] + ".js")
-            rows, splits, added = merge(load(p), parse(get(e["s"])))
+            rows = parse(get("GetStock/" + s))
+            if s in new:
+                # Шинэ компани: дор хаяж 20 өдөр арилжаалагдсан, нэр нь мэдэгдэж байвал нэмнэ
+                if len(rows) < 20 or s not in label:
+                    continue
+                e = {"id": "", "s": s, "n": label[s], "t": 0, "full": 1, "last": 0, "c": 0, "chg": 0, "days": 0, "first": rows[0][0], "bad": 0}
+                save(e, rows, adjust(rows, 1))
+                idx["list"].append(e)
+                added += 1
+                print(f"{s}: шинээр нэмэв, {label[s]}, {len(rows)} өдөр")
+            else:
+                e = have[s]
+                rows, splits, n = merge(load(OUT / (s + ".js")), rows)
+                if e["full"] != 1:
+                    e["full"] = candles(rows)
+                save(e, rows, splits)
+                fresh += bool(n)
+            ok += 1
         except Exception as err:
-            if getattr(err, "code", 0) in (403, 429):
-                raise SystemExit(f"Сайт хандалтыг хаасан байна ({err.code}). Тойрохгүй, зогслоо.")
-            bad += 1
-            print(f"{e['s']}: {err}")
-            if bad >= 15 and not ok:
-                raise SystemExit("Эх сурвалж хариу өгөхгүй байна.")
-            continue
-        ok += 1
-        fresh += bool(added)
-        body = json.dumps({"full": e["full"], "splits": splits, "rows": rows}, separators=(",", ":")).replace("],[", "],\n[")
-        p.write_text(f'(window.MSE_DATA=window.MSE_DATA||{{}})["{e["s"]}"]={body};\n', encoding="utf-8")
-        a, b = rows[-1], rows[-2]
-        e.update(last=a[0], c=a[4], chg=round((a[4] / b[4] - 1) * 100, 2), days=len(rows))
-    if ok:
-        idx["updated"] = max(e["last"] for e in idx["list"])
-        f.write_text("window.MSE_INDEX=" + json.dumps(idx, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
-    print(f"{ok} хувьцаа шалгав, {fresh}-д шинэ өдөр нэмэгдэв, {bad} алгассан. Сүүлийн өдөр {idx['updated']}")
+            print(f"{s}: {err}")
+    idx["updated"] = max(e["last"] for e in idx["list"])
+    f.write_text("window.MSE_INDEX=" + json.dumps(idx, ensure_ascii=False, separators=(",", ":")) + ";\n", encoding="utf-8")
+    print(f"{ok}/{len(want)} хувьцаа шалгав, {fresh}-д шинэ өдөр, {added} компани шинээр. Сүүлийн өдөр {idx['updated']}")
+    if want and not ok:
+        raise SystemExit("Нэг ч хувьцаа шинэчлэгдсэнгүй.")
 
 
 if __name__ == "__main__":

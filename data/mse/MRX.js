@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["MRX"]={"full":0,"splits":[],"rows":[[20201026,14.0,14.0,14.0,14.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["MRX"]={"full":2,"splits":[],"rows":[[20201026,14.0,14.0,14.0,14.0,null],
 [20201027,15.83,15.83,15.83,15.83,null],
 [20201028,17.0,17.0,17.0,17.0,null],
 [20201029,19.0,19.0,19.0,19.0,null],

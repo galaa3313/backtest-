@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["ALI"]={"full":0,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["ALI"]={"full":2,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
 [19991215,10.0,10.0,10.0,10.0,null],
 [20000117,10.0,10.0,10.0,10.0,null],
 [20000121,10.0,10.0,10.0,10.0,null],

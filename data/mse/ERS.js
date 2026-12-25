@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["ERS"]={"full":0,"splits":[],"rows":[[20020226,10.0,10.0,10.0,10.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["ERS"]={"full":2,"splits":[],"rows":[[20020226,10.0,10.0,10.0,10.0,null],
 [20020328,50.0,50.0,50.0,50.0,null],
 [20021113,50.0,50.0,50.0,50.0,null],
 [20021119,30.0,30.0,30.0,30.0,null],

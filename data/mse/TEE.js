@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["TEE"]={"full":0,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["TEE"]={"full":2,"splits":[],"rows":[[19991209,10.0,10.0,10.0,10.0,null],
 [20000103,50.0,50.0,50.0,50.0,null],
 [20000111,12.0,12.0,12.0,12.0,null],
 [20000320,12.0,12.0,12.0,12.0,null],

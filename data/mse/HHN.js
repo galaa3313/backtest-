@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["HHN"]={"full":0,"splits":[],"rows":[[19991209,50.0,50.0,50.0,50.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["HHN"]={"full":2,"splits":[],"rows":[[19991209,50.0,50.0,50.0,50.0,null],
 [19991210,76.0,76.0,76.0,76.0,null],
 [20000124,10.0,10.0,10.0,10.0,null],
 [20000302,11.0,11.0,11.0,11.0,null],

@@ -1,4 +1,4 @@
-(window.MSE_DATA=window.MSE_DATA||{})["KEK"]={"full":0,"splits":[],"rows":[[19991209,8.0,8.0,8.0,8.0,null],
+(window.MSE_DATA=window.MSE_DATA||{})["KEK"]={"full":2,"splits":[],"rows":[[19991209,8.0,8.0,8.0,8.0,null],
 [19991228,10.0,10.0,10.0,10.0,null],
 [20000110,10.0,10.0,10.0,10.0,null],
 [20000111,15.0,15.0,15.0,15.0,null],
