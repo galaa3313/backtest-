@@ -9,7 +9,10 @@
   let seq = 0, D = null, timer = 0, paste = false;            // D = одоо харуулж буй хэрэгслийн дата
 
   // ---------- ЭХ МЭДЭЭЛЭЛ ----------
-  const mseOf = s => { const a = window.MSE_FUND?.[s], b = store.get('fund.' + s, null); return b ? Fund.merge(a, b) : a || null; };
+  // Хэрэглэгчийн оруулсан хуудас бүр тусдаа бичлэг: {v:2, off: сайтын анхныг нуух, log: [...]}. Тиймээс аль нэгийг нь дангаар нь устгаж болно
+  const logOf = s => { const v = store.get('fund.' + s, null); return v?.v === 2 && Array.isArray(v.log) ? v : { v: 2, off: false, log: v ? [{ on: v.at, ...v }] : [] }; };
+  const setLog = (s, v) => store.set('fund.' + s, v);
+  const mseOf = s => { const a = window.MSE_FUND?.[s], v = logOf(s); return [...(a && !v.off ? [a] : []), ...v.log].reduce((x, y) => x ? Fund.merge(x, y) : y, null); };
   // АНУ-ын хувьцаа, сан эсэх. Валют, металл, криптод ерөнхий мэдээ авна
   const ticker = () => S.m === 'live' && !S.sym.includes('/') ? S.sym : S.m === 'world' && /stock|etf/.test(Laa.meta()?.k) ? S.sym : '';
   const topic = () => S.m === 'crypto' || /^(BTC|ETH)/.test(S.sym) ? 'crypto' : S.m === 'csv' ? '' : S.sym.includes('/') || S.m === 'mt5' || Laa.meta()?.k === 'fx' ? 'forex' : 'general';
@@ -94,11 +97,43 @@
     }
     h += priceGrid(s);
     const W = (F?.news || []).filter(w => Date.parse(w.t) + (S.rp ? DAY : 0) <= now);
-    if (W.length) h += `<section><h3>Мэдээ</h3><ul class="fn">${W.slice(0, D.all ? 200 : 12).map(w => `<li><time>${w.t}</time><a href="${link}" target="_blank" rel="noopener">${esc(w.h)}</a></li>`).join('')}</ul>${W.length > 12 && !D.all ? `<button class="ghost" data-a="all">Бүгдийг харах (${W.length})</button>` : ''}</section>`;
+    if (W.length) h += `<section><h3>Мэдээ</h3><ul class="fn">${W.slice(0, D.all ? 200 : 12).map(w => w.m ? `<li><time>${esc(w.t)}, миний тэмдэглэл</time>${esc(w.h)}</li>` : `<li><time>${esc(w.t)}</time><a href="${link}" target="_blank" rel="noopener">${esc(w.h)}</a></li>`).join('')}</ul>${W.length > 12 && !D.all ? `<button class="ghost" data-a="all">Бүгдийг харах (${W.length})</button>` : ''}</section>`;
     h += `<section class="fsrc"><p>Ханшийн эх сурвалж: <a href="https://stock.bbe.mn/Home/Stock/${encodeURIComponent(S.sym)}" target="_blank" rel="noopener">stock.bbe.mn</a>, Монголын хөрөнгийн биржийн арилжааны түүх.</p></section>`;
     if (F) h += `<section class="fsrc"><p>Компанийн тайлан, мэдээний эх сурвалж: Монголын хөрөнгийн бирж (<a href="${link}" target="_blank" rel="noopener">open.mse.mn</a>).</p></section>`;
-    if (!S.rp) h += `<section class="fadd">${paste ? `<ol><li><a href="${link}" target="_blank" rel="noopener">Биржийн ${esc(S.sym)} хуудсыг</a> нээж "Санхүүгийн мэдээлэл" хэсэг рүү орно</li><li>Ctrl+A, Ctrl+C дарж бүгдийг хуулна</li><li>Доорх хэсэгт Ctrl+V дарна. Өөрөө уншаад хадгална</li></ol><textarea id="fText" rows="4" aria-label="Биржийн хуудаснаас хуулсан бичвэр" placeholder="Энд буулгана"></textarea><p id="fMsg" class="dn" role="status"></p>` : `${F ? '' : '<p class="mute">Энэ компанийн санхүү, мэдээ хараахан ороогүй байна. Биржийн хуудсыг хуулж буулгахад 10 секунд болно.</p>'}<button class="${F ? 'ghost' : 'main'}" data-a="paste">${F ? 'Мэдээлэл шинэчлэх' : 'Мэдээлэл оруулах'}</button>`}</section>`;
+    if (!S.rp) h += adder(F, link);
     return h;
+  }
+
+  // Мэдээлэл нэмэх, буруу оруулснаа устгах хэсэг
+  function adder(F, link) {
+    const v = logOf(S.sym), base = window.MSE_FUND?.[S.sym], what = r => r.m ? 'Гараар: ' + r.news[0].h : [r.q.length ? r.q.map(q => `${q.y} оны ${q.q}-р улирал`).slice(0, 2).join(', ') : '', r.news.length ? r.news.length + ' мэдээ' : '', r.px ? `ханш ${price(r.px)}₮` : ''].filter(Boolean).join(', ');
+    let h = `<section class="fadd"><h3>Мэдээлэл оруулах</h3>${F ? '' : '<p class="mute">Энэ компанийн санхүү, мэдээ хараахан ороогүй байна.</p>'}`;
+    if (paste === 'wrong') h += `<p>Энэ нь <b>${esc(D.wait.s)}</b>-ийн хуудас байна. Та <b>${esc(S.sym)}</b> үзэж байна.</p><div class="row"><button class="main" data-a="take">${esc(D.wait.s)}-д хадгалах</button><button class="ghost" data-a="cancel">Болих</button></div>`;
+    else if (paste === 'page') h += `<ol><li><a href="${link}" target="_blank" rel="noopener">Биржийн ${esc(S.sym)} хуудсыг</a> нээж "Санхүүгийн мэдээлэл" хэсэг рүү орно</li><li>Ctrl+A, Ctrl+C дарж бүгдийг хуулна</li><li>Доорх хэсэгт Ctrl+V дарна. Өөрөө уншаад хадгална</li></ol><textarea id="fText" rows="4" aria-label="Биржийн хуудаснаас хуулсан бичвэр" placeholder="Энд буулгана"></textarea><p id="fMsg" class="dn" role="status"></p><button class="ghost" data-a="cancel">Болих</button>`;
+    else if (paste === 'hand') h += `<label>Огноо <input type="date" id="fDay" value="${ymd(Date.now() + 288e5)}"></label><label>Мэдээлэл <textarea id="fNote" rows="3" placeholder="Жишээ нь: 3-р улирлын ашиг 12% өссөн"></textarea></label><div class="row"><button class="main" data-a="note">Хадгалах</button><button class="ghost" data-a="cancel">Болих</button></div>`;
+    else h += `<div class="row"><button class="${F ? 'ghost' : 'main'}" data-a="page">Хуудас хуулж оруулах</button><button class="ghost" data-a="hand">Гараар бичих</button></div>${D.last ? `<p>${esc(D.last.text)} <button class="ghost" data-a="undo">Буцаах</button></p>` : ''}`;
+    if (v.log.length || base) h += `<ul class="flog">${v.log.map((r, i) => `<li><span><time>${esc(r.on || r.at || '')}</time>${esc(what(r))}</span><button class="ghost" data-a="del" data-i="${i}" aria-label="Устгах: ${esc(what(r))}">Устгах</button></li>`).reverse().join('')}${base ? `<li><span class="${v.off ? 'mute' : ''}"><time>${esc(base.at || '')}</time>Сайтын анхны мэдээлэл${v.off ? ' (нуусан)' : ': ' + esc(what(base))}</span><button class="ghost" data-a="base">${v.off ? 'Харуулах' : 'Нуух'}</button></li>` : ''}</ul>`;
+    return h + '</section>';
+  }
+
+  // ---------- ТААМАГ ----------
+  const divOf = now => (window.MSE_DIV?.[S.m === 'mse' ? S.sym : ''] || []).filter(([t]) => Date.parse(t) <= now && Date.parse(t) > now - 366 * DAY).reduce((a, x) => a + x[1], 0);
+  function oddsHTML(B, s) {
+    if (!D.odds) return `<section class="fodds"><button class="main" data-a="odds">Таамаг бодох</button></section>`;
+    const O = D.odds, now = S.rp ? Laa.now() : Date.now(), key = s.t + '|' + s.c + '|' + (O.div ?? 'a'), cost = S.m === 'mse' ? .008 : .001;
+    if (O.key !== key) { O.key = key; O.d = O.div ?? divOf(now); O.r = Odds.run(B, cost, O.d); O.race = null; }
+    const r = O.r; if (!r) return '<section class="fodds"><h3>Таамаг</h3><p class="mute">Таамаг бодоход дор хаяж 121 өдрийн ханш хэрэгтэй.</p></section>';
+    if ((O.target || O.stop) && !O.race) O.race = Odds.race(B, O.target, O.stop, O.mo);
+    const P = v => num(v, 0) + '%', name = m => m === 12 ? '1 жил' : m + ' сар', t = r.test, W = 300, H = 110, hi = Math.max(...r.fan.map(f => f.hi), s.c), lo = Math.min(...r.fan.map(f => f.lo), s.c), X = f => (f.x * W).toFixed(1), Y = v => ((hi - v) / (hi - lo || 1) * H).toFixed(1), area = (a, b) => `M0,${Y(s.c)} ` + r.fan.map(f => `L${X(f)},${Y(f[a])}`).join(' ') + ' ' + [...r.fan].reverse().map(f => `L${X(f)},${Y(f[b])}`).join(' ') + 'Z';
+    const y = r.rows[3], all = t.reduce((a, x) => ({ n: a.n + x.n, ok: a.ok + x.ok, dir: a.dir + x.dir }), { n: 0, ok: 0, dir: 0 });
+    return `<section class="fodds"><h3>Ирээдүйн ханшийн магадлал</h3>
+      <p>Нэг жилийн дараа 10 тохиолдлын 8-д нь <b>${price(y.lo)}</b>-аас <b>${price(y.hi)}</b>-ийн хооронд байна.</p>
+      <div class="fan"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Нэг жилийн зурвас: доод ${price(y.lo)}, голч ${price(y.mid)}, дээд ${price(y.hi)}"><path class="o" d="${area('hi', 'lo')}"/><path class="i" d="${area('h', 'l')}"/><polyline points="0,${Y(s.c)} ${r.fan.map(f => X(f) + ',' + Y(f.mid)).join(' ')}"/><line x1="0" x2="${W}" y1="${Y(s.c)}" y2="${Y(s.c)}"/></svg><span style="top:0">${price(hi)}</span><span style="bottom:0">${price(lo)}</span></div><div class="mx"><span>Одоо</span><span>6 сар</span><span>1 жил</span></div>
+      <div class="ftab"><table><thead><tr><th>Хугацаа</th><th title="100 тохиолдлын 10-т нь үүнээс доогуур">Доод</th><th>Голч</th><th title="100 тохиолдлын 10-т нь үүнээс дээгүүр">Дээд</th><th>Өсөх</th><th title="Арилжааны зардал хасаж, ногдол ашиг нэмсний дараа">Ашигтай гарах</th></tr></thead><tbody>${r.rows.map(x => `<tr><th>${name(x.m)}</th><td>${price(x.lo)}</td><td>${price(x.mid)}</td><td>${price(x.hi)}</td><td>${P(x.up)}</td><td><b>${P(x.gain)}</b></td></tr>`).join('')}</tbody></table></div>
+      <div class="fin"><label>Зорилтот ханш<input id="oT" inputmode="decimal" value="${O.target || ''}" placeholder="${price(s.c * 1.15)}"></label><label>Алдагдлын хязгаар<input id="oS" inputmode="decimal" value="${O.stop || ''}" placeholder="${price(s.c * .9)}"></label><label>Хугацаа<select id="oM">${[1, 3, 6, 12].map(m => `<option value="${m}"${m === O.mo ? ' selected' : ''}>${name(m)}</option>`).join('')}</select></label><label>Ногдол ашиг, жилд<input id="oD" inputmode="decimal" value="${O.d || ''}" placeholder="0"></label></div>
+      ${O.race ? `<p class="frace">${O.target ? `Зорилтод хүрэх <b class="up">${P(O.race.hit)}</b>` : ''}${O.target && O.stop ? ', ' : ''}${O.stop ? `${O.target ? 'түрүүлж хязгаарт цохих' : 'Хязгаарт цохих'} <b class="dn">${P(O.race.stop)}</b>` : ''}, аль нь ч биш <b>${P(O.race.none)}</b></p>` : ''}
+      <dl class="fg">${cell('Жилийн хэлбэлзэл', '±' + P(r.M.vol * 100), '', 'Нэг жилд ихэвчлэн хөдөлдөг хэмжээ')}${p2('Өнгөрсөн өсөлт, жилээр', (Math.exp(r.M.hist) - 1) * 100, `Сүүлийн ${num(r.M.years, 1)} жилийн дундаж`)}${p2('Тооцоонд авсан өсөлт', (Math.exp(r.M.drift) - 1) * 100, 'Өнгөрсөн өсөлтийн нэг хэсгийг л авна: түүх богино, хэлбэлзэл ихтэй байх тусам бага')}${cell('Ногдол ашгийн өгөөж', O.d ? num(O.d / s.c * 100, 1) + '%' : null)}</dl>
+      <p class="mute">${all.n >= 10 ? `Өнгөрсөн дээр шалгахад: ${all.n} удаагийн ${all.ok}-д нь жинхэнэ ханш зурваст багтсан (${P(all.ok / all.n * 100)}, зорилт 80%). Харин өсөх, унах чиглэлийг ${P(all.dir / all.n * 100)} зөв таасан${Math.abs(all.dir / all.n - .5) < .12 ? ', энэ нь зоос шидэхтэй ойролцоо' : ''}.` : 'Өнгөрсөн дээр шалгах түүх хүрэлцэхгүй байна.'} Зөвхөн ханшийн түүхээр бодсон. Тайлан, мэдээ, хөрвөх чадварыг тооцоогүй. Авах, зарах зөвлөмж биш.</p></section>`;
   }
 
   // Гадаад: Finnhub-ийн хариу
@@ -125,29 +160,45 @@
   }
 
   function draw() {
-    if (!shown() || !D) return; if (box.contains(document.activeElement) && /^(fText|fKey)$/.test(document.activeElement.id)) return;   // бичиж байхад хөндөхгүй
+    if (!shown() || !D) return; if (box.contains(document.activeElement) && /^(fText|fKey|fNote|fDay|oT|oS|oD)$/.test(document.activeElement.id)) return;   // бичиж байхад хөндөхгүй
     const B = daily(), s = B && Fund.stats(B), open = !!box.querySelector('.fall[open]'), top = $('infoBody').scrollTop;
     $('infoT').innerHTML = `<b>${esc(S.sym.replace('^', ''))}</b> <span>${esc(symName())}</span>`;
     $('infoBody').innerHTML = !s ? `<p class="pad mute">${esc(D.err || (B ? 'Энэ үед өдрийн лаа хангалтгүй байна.' : 'Ачаалж байна'))}</p>${S.m === 'mse' ? '' : worldHTML()}` :
-      `<p class="fbig"><b>${price(s.c)}</b> <span class="${cls(s.chg)}">${pct2(s.chg)}</span> <small class="mute">${ymd(s.t)}</small></p>${S.rp ? '<p class="fnow">Replay: энэ өдөр мэдэгдэж байсан зүйлс</p>' : ''}` + (S.m === 'mse' ? mseHTML(s) : priceGrid(s) + worldHTML());
+      `<p class="fbig"><b>${price(s.c)}</b> <span class="${cls(s.chg)}">${pct2(s.chg)}</span> <small class="mute">${ymd(s.t)}</small></p>${S.rp ? '<p class="fnow">Replay: энэ өдөр мэдэгдэж байсан зүйлс</p>' : ''}` + oddsHTML(B, s) + (S.m === 'mse' ? mseHTML(s) : priceGrid(s) + worldHTML());
     const d = box.querySelector('.fall'); if (d) d.open = open; $('infoBody').scrollTop = top;
   }
 
   // ---------- ҮЙЛДЭЛ ----------
   box.addEventListener('click', e => {
     const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return;
-    if (a === 'all') D.all = true; else if (a === 'paste') paste = true;
+    const i = +e.target.closest('[data-a]').dataset.i, v = logOf(S.sym);
+    if (a === 'all') D.all = true; else if (a === 'page' || a === 'hand') paste = a; else if (a === 'cancel') { paste = false; D.wait = null; }
+    else if (a === 'odds') D.odds = { mo: 12 };
+    else if (a === 'take') { const r = D.wait; paste = false; D.wait = null; keep(r.s, r); }
+    else if (a === 'note') { const h = $('fNote').value.trim().slice(0, 500), t = $('fDay').value; if (!h) return $('fNote').focus(); paste = false; e.target.focus(); keep(S.sym, { m: 1, q: [], news: [{ t: t || ymd(Date.now()), h, m: 1 }] }); }
+    else if (a === 'undo') { const s = D.last.s, w = logOf(s); setLog(s, { ...w, log: w.log.filter(x => x.id !== D.last.id) }); D.last = null; }
+    else if (a === 'del') { D.last = null; setLog(S.sym, { ...v, log: v.log.filter((_, j) => j !== i) }); }
+    else if (a === 'base') setLog(S.sym, { ...v, off: !v.off });
     else if (a === 'key') { const v = $('fKey').value.trim(); if (!v) return $('fKey').focus(); store.set('fhkey', v); memo.clear(); e.target.focus(); return load(); }
     else if (a === 'unkey') { store.set('fhkey', ''); D = { ...D, met: null, pro: null, rec: null, news: undefined }; }
-    draw(); if (a === 'paste') $('fText')?.focus();
+    draw(); if (a === 'page') $('fText')?.focus(); if (a === 'hand') $('fNote')?.focus();
+  });
+  // Нэг бичлэг нэмнэ. Дараа нь "Буцаах" дарж болно
+  function keep(s, r) {
+    const v = logOf(s), on = ymd(Date.now() + 288e5); r = { ...r, id: Date.now(), on }; if (r.px) r.at = on; setLog(s, { ...v, log: [...v.log, r].slice(-30) });
+    D.last = { s, id: r.id, text: r.m ? 'Хадгаллаа.' : `${s}: ${r.q.length} улирлын тайлан, ${r.news.length} мэдээ хадгаллаа.` };
+  }
+  // Зорилт, хязгаар, ногдол ашиг бичихэд дахин бодно
+  box.addEventListener('change', e => {
+    const k = { oT: 'target', oS: 'stop', oD: 'div', oM: 'mo' }[e.target.id]; if (!k || !D?.odds) return; const x = parseFloat(e.target.value.replace(/[,\s]/g, ''));
+    D.odds[k] = k === 'div' ? (x >= 0 ? x : 0) : x > 0 ? x : 0; D.odds.race = null; e.target.blur(); draw();
   });
   // Буулгамагц уншина. Өөр компанийн хуудас байсан ч зөв компанид нь хадгална
   box.addEventListener('input', e => {
     if (e.target.id !== 'fText') return; const r = Fund.mse(e.target.value), msg = $('fMsg');
     if (!r) { msg.textContent = 'Энэ бичвэрээс компанийн мэдээлэл олдсонгүй. Хуудсыг бүтнээр нь Ctrl+A дарж хуулна уу.'; return; }
     if (!INDEX.mse.list.some(x => x.s === r.s)) { msg.textContent = `${r.s} гэдэг хувьцаа жагсаалтад алга.`; return; }
-    r.at = ymd(Date.now() + 288e5); store.set('fund.' + r.s, Fund.merge(store.get('fund.' + r.s, null), r)); e.target.blur(); paste = false; draw();
-    notice(`${r.s}: ${r.q.length} улирлын тайлан, ${r.news.length} мэдээ хадгаллаа.`); setTimeout(() => notice(''), 5000);
+    e.target.blur(); if (r.s !== S.sym) { paste = 'wrong'; D.wait = r; } else { paste = false; keep(r.s, r); } draw();
   });
   const toggle = v => { document.body.dataset.info = v ? 'on' : ''; box.hidden = !v; btn.setAttribute('aria-pressed', v); store.set('info', v); if (v) load(); else seq++; };
   btn.onclick = () => toggle(!shown()); $('infoX').onclick = () => { toggle(false); btn.focus(); };
