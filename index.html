@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/draw.css">
 <link rel="stylesheet" href="css/indui.css">
 <link rel="stylesheet" href="css/watch.css">
+<link rel="stylesheet" href="css/trade.css">
 </head>
 <body data-tab="chart">
 
@@ -96,10 +97,12 @@
   <!-- БАРУУН: стратеги бүтээгч -->
   <aside id="strat" class="panel" aria-label="Стратеги турших"></aside>
   <aside id="watch" class="panel" aria-label="Миний жагсаалт"></aside>
+  <aside id="trade" class="panel" aria-label="Дасгалын арилжаа"></aside>
   <!-- Баруун захын самбар нээх товчнууд -->
   <nav id="rail" aria-label="Самбар">
     <button data-panel="watch" title="Миний жагсаалт" aria-label="Миний жагсаалт"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg></button>
     <button data-panel="strat" title="Стратеги турших" aria-label="Стратеги турших"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3M7.5 15h9"/></svg></button>
+    <button data-panel="trade" title="Дасгалын арилжаа" aria-label="Дасгалын арилжаа"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3"/></svg></button>
   </nav>
 </main>
 
@@ -140,5 +143,7 @@
 <script src="js/draw.js"></script>
 <script src="js/indui.js"></script>
 <script src="js/watch.js"></script>
+<script src="js/paper.js"></script>
+<script src="js/trade.js"></script>
 </body>
 </html>

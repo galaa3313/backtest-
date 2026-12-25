@@ -1,0 +1,40 @@
+/* REPLAY-ИЙН АРИЛЖААНЫ САМБАР */
+#trade{padding:8px 14px 16px}body[data-panel=trade] #trade{display:block}
+#trade>*+*{margin-top:10px}
+/* Replay-гүй үед самбарын товч харагдахгүй */
+body:not(.rp) #rail [data-panel=trade]{display:none}
+.tacc{display:flex;justify-content:space-between;align-items:center;gap:8px;border-block:1px solid var(--line);padding:6px 0}
+.tacc button{padding:4px 10px;font-size:13px;flex:none}
+.tset{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.tset>:is(p,button){grid-column:1/-1;margin:0}
+.tset label,.tpair label{display:grid;gap:3px;font-size:13px;color:var(--mute);min-width:0}
+.tset :is(input,select),.tpair input{width:100%;color:var(--ink);min-width:0}
+/* Авах, зарах тал */
+.tside{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--field);border-radius:6px;padding:3px}
+.tside [aria-pressed=true].b,.tgo.b{background:var(--up);color:var(--pane)}
+.tside [aria-pressed=true].s,.tgo.s{background:var(--dn);color:var(--pane)}
+.tpx{margin-bottom:0}.tpx b{font-size:19px;font-weight:650;margin-left:4px}
+.tpair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tq{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.tq button{padding:4px;font-size:13px}
+.tlv{border-left:3px solid var(--line);padding-left:10px}.tlv.sl:has(:checked){border-color:var(--dn)}.tlv.tp:has(:checked){border-color:var(--up)}
+.tlv .chk{margin:0}.tlv .tpair{margin-top:6px}
+#trade dl{font-size:13px}#trade .warn{margin-bottom:0}#trade .about:empty{display:none}#tWarn{color:var(--gold)}
+.tgo{width:100%;padding:11px;font-weight:650;font-size:15px}.tgo:disabled{background:var(--field)!important;color:var(--mute)!important;opacity:1}
+/* Доорх позицын хүснэгт */
+.ttabs{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px;font-size:13px}.ttabs button{padding:5px 10px}.ttabs [data-r=reset]{margin-left:auto;color:var(--mute)}
+.tpos input{width:86px;padding:4px 6px;text-align:right;font-size:13px}.tpos button{padding:4px 10px;font-size:13px}
+body.rp .kpi{margin-bottom:8px}body.rp .kpi b{font-size:15px}
+@media (max-width:900px){
+  /* Утсан дээр захиалга доороос гарч ирнэ, график дээр нь харагдсаар байна */
+  body.tk #trade{display:block!important;position:fixed;inset:auto 0 0;z-index:20;max-height:68dvh;border-top:1px solid var(--line);border-radius:12px 12px 0 0;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+  #trade button,.ttabs button{min-height:40px}.tgo{position:sticky;bottom:0}
+  /* Нээлттэй позиц утсан дээр карт хэлбэртэй: ашиг, хаах товч шууд харагдана */
+  .tpos thead{display:none}.tpos,.tpos tbody{display:block}
+  .tpos tr{display:grid;grid-template-columns:1fr 1fr;gap:4px 14px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;margin-bottom:8px}
+  .tpos td{display:flex;justify-content:space-between;align-items:center;gap:8px;border:0;padding:2px 0}
+  .tpos td:nth-child(3)::before{content:'Орсон';color:var(--mute)}.tpos td:nth-child(4)::before{content:'Одоо';color:var(--mute)}
+  .tpos td:nth-child(5)::before{content:'SL';color:var(--mute)}.tpos td:nth-child(6)::before{content:'TP';color:var(--mute)}
+  .tpos td:nth-child(7){font-size:15px;font-weight:650}.tpos td:nth-child(8){justify-content:flex-end}
+  body.rp #results{flex:1 1 auto!important;max-height:none}
+  .tpos input{font-size:16px;width:96px}.tpos button{min-height:38px}
+}
