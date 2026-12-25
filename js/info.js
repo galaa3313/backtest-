@@ -17,12 +17,22 @@
   const memo = new Map();
   function ask(path, age = 9e5) {
     const c = memo.get(path); if (c && Date.now() - c.t < age) return c.p;
-    const p = (async () => {
+    const p = remember(path, async () => {
       const r = await fetch(`https://finnhub.io/api/v1/${path}${path.includes('?') ? '&' : '?'}token=${encodeURIComponent(store.get('fhkey', ''))}`).catch(() => { throw new Error('Мэдээний серверт холбогдсонгүй. Интернэтээ шалгана уу.'); });
       if (r.status === 401) throw new Error('Finnhub түлхүүр буруу байна.'); if (r.status === 429) throw new Error('Минутын хүсэлтийн тоо дууслаа. Нэг минутын дараа дахин нээнэ үү.');
       if (r.status === 403) throw new Error('Энэ мэдээлэл үнэгүй эрхэд багтдаггүй.'); if (!r.ok) throw new Error('Мэдээний сервер хариу өгсөнгүй.'); return r.json();
-    })();
+    });
     memo.set(path, { t: Date.now(), p }); if (memo.size > 60) memo.delete(memo.keys().next().value); p.catch(() => memo.delete(path)); return p;
+  }
+
+  // Хариу бүрийг энэ төхөөрөмжид хадгална. Мэдээ нэмэгдэж хуримтлагдана, сервер зогсвол хадгалснаас харуулна
+  async function remember(path, job) {
+    const q = new URLSearchParams(path.split('?')[1]), kind = path.split('?')[0], list = /news/.test(kind), id = `~fh|${q.get('symbol') || q.get('category') || ''}|${kind}`, old = await Data.files.get(id).catch(() => null);
+    let v; try { v = await job(); } catch (e) { if (!old) throw e; v = null; }
+    if (!list) { if (v && Object.keys(v).length) Data.files.put(id, { v, t: Date.now() }).catch(() => {}); return v || old.v; }
+    const all = [...new Map([...(old?.v || []), ...(Array.isArray(v) ? v : [])].map(x => [x.id || x.url, { id: x.id, datetime: x.datetime, headline: x.headline, source: x.source, url: x.url }])).values()].sort((a, b) => b.datetime - a.datetime).slice(0, 3000);
+    if (v?.length) Data.files.put(id, { v: all, t: Date.now() }).catch(() => {});
+    const to = q.get('to') ? Date.parse(q.get('to')) / 1000 + 86400 : Infinity, from = q.get('from') ? Date.parse(q.get('from')) / 1000 : 0; return all.filter(x => x.datetime >= from && x.datetime <= to);
   }
 
   // Самбар нээлттэй үед л татна

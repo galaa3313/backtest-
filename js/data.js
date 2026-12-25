@@ -184,7 +184,30 @@ const Data = (() => {
   }
   // Хоёр хэсгийг огноогоор нь давхардалгүй нийлүүлнэ. Давхардвал b (шинэ) нь ялна
   const join = (a, b) => [...new Map([...a, ...b].map(x => [x.timestamp, x])).values()].sort((x, y) => x.timestamp - y.timestamp);
-  const TD = '~td|';                                          // хөтчийн санд хадгалах нэрийн угтвар
+  const TD = '~td|', BN = '~bn|', TL = '~tl|';                // хөтчийн санд хадгалах нэрийн угтвар: Twelve Data, Binance, MT5-ын үргэлжлэл
+
+  // ---------- АВСАН БҮХЭН ХАДГАЛАГДАНА ----------
+  // Гаднаас ирсэн лаа бүр энэ төхөөрөмжид үлдэнэ. Эх сурвалж зогсвол хадгалсан хэсгээ харуулна, шинийг нь араас нь залгана.
+  // Нэг лаа = 6 тоо, Float64Array хэлбэрээр (энгийн объектоос хэд дахин бага зай эзэлнэ)
+  const pack = B => { const f = new Float64Array(B.length * 6); B.forEach((b, i) => f.set([b.timestamp, b.open, b.high, b.low, b.close, b.volume ?? NaN], i * 6)); return f; };
+  const unpack = f => Array.from({ length: f.length / 6 }, (_, i) => ({ timestamp: f[i * 6], open: f[i * 6 + 1], high: f[i * 6 + 2], low: f[i * 6 + 3], close: f[i * 6 + 4], volume: isNaN(f[i * 6 + 5]) ? null : f[i * 6 + 5] }));
+  const saved = async id => { const r = await files.get(id).catch(() => null); return r ? { ...r, f: undefined, bars: r.f ? unpack(r.f) : r.bars } : null; };
+  const store = (id, r) => files.put(id, { f: pack(r.bars), oldest: r.oldest, last: r.last, t: Date.now() }).catch(() => {});   // хадгалж чадаагүй ч график ажиллана
+  // Шинэ хэсгийг хадгалсантай залгана. Завсартай, эсвэл үнэ нь өөрчлөгдсөн (хувьцаа хуваагдсан) бол хуучныг устгахгүй, тусдаа үлдээнэ
+  async function keep(id, p) {
+    if (!p.bars.length) return p; const old = await saved(id); let r = p;
+    if (old?.bars.length) {
+      const now = new Map(p.bars.map(b => [b.timestamp, b.close])), same = old.bars.filter(b => now.has(b.timestamp));
+      if (same.length && same.every(b => Math.abs(b.close / now.get(b.timestamp) - 1) < .02)) r = { bars: join(old.bars, p.bars), oldest: Math.min(old.oldest ?? Infinity, p.oldest ?? p.bars[0].timestamp), last: old.last || p.last };
+      else await files.put(id + '|x' + old.bars.at(-1).timestamp, { f: pack(old.bars), t: Date.now() }).catch(() => {});
+    }
+    await store(id, r); return r;
+  }
+  // Эх сурвалж хариу өгөөгүй үед: хадгалсан байвал түүнийг stale тэмдэгтэй буцаана, үгүй бол алдааг хэвээр гаргана
+  async function orSaved(id, job) {
+    try { return await keep(id, await job()); }
+    catch (e) { const old = await saved(id); if (!old?.bars.length) throw e; return { ...old, stale: old.bars.at(-1).timestamp, why: e.message }; }
+  }
 
   // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
   async function live(sym, interval, key) {
@@ -192,31 +215,23 @@ const Data = (() => {
     const base = sym.includes('/') && interval !== '5min' && await baseOf(sym.replace('/', '')).catch(() => null);
     if (base) {
       const tf = { '15min': '15m', '1day': 'D', '1week': 'W' }[interval] || interval, src = tf === '15m' ? '15min' : '1h';
-      let tail = null, note = '';
+      const id = TL + sym + '|' + src, had = await saved(id); let tail = had?.bars || null, note = '';
       try {
         if (!key) throw new Error('Түлхүүр оруулбал шинэ ханш нэмэгдэнэ');
-        const p = await tdPage(sym, src, key); tail = p.bars;
+        const p = await tdPage(sym, src, key); if (had?.bars.length && had.bars.at(-1).timestamp >= p.oldest) { tail = join(had.bars, p.bars); p.oldest = Math.min(p.oldest, had.bars[0].timestamp); } else tail = p.bars;
         // MT5-ын түүх хуучирсан бол завсрыг хүртэл өмнөх хуудсыг нэмж татна (дээд тал нь 3)
         for (let i = 0, o = p; i < 3 && !o.last && o.oldest > day(base.d.u); i++) { o = await tdPage(sym, src, key, o.oldest); tail = join(o.bars, tail); }
-      } catch (e) { note = e.message; }
+        store(id, { bars: tail });
+      } catch (e) { note = e.message + (tail ? '. Хадгалсан ханшаар харуулж байна' : ''); }
       const x = decode(base.d, tf, tail);
       return { bars: x.bars, oldest: 0, last: true, base: base.x.last, z: base.d.z, note };
     }
-    if (!key) throw new Error('Энэ ханшийг үзэхэд Twelve Data-гийн үнэгүй түлхүүр хэрэгтэй.');
-    const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
-    let r = { bars: p.bars, oldest: p.oldest, last: p.last };
-    if (old && p.bars.length) {
-      // Залгах боломжтой эсэх: хооронд нь завсаргүй, давхцсан лаанууд ижил үнэтэй байх (хувьцаа хуваагдвал үнэ нь өөрчлөгддөг)
-      const now = new Map(p.bars.map(b => [b.timestamp, b.close])), same = old.bars.filter(b => now.has(b.timestamp));
-      if (same.length && same.every(b => Math.abs(b.close / now.get(b.timestamp) - 1) < .02)) r = { bars: join(old.bars, p.bars), oldest: Math.min(old.oldest, p.oldest), last: old.last || p.last };
-    }
-    files.put(id, r).catch(() => {});                         // хадгалж чадаагүй ч график ажиллана
-    return r;
+    return orSaved(TD + sym + '|' + interval, () => { if (!key) throw new Error('Энэ ханшийг үзэхэд Twelve Data-гийн үнэгүй түлхүүр хэрэгтэй.'); return tdPage(sym, interval, key); });
   }
   // Хуучин түүхийг хэд хэдэн хүсэлтээр нэмж татна. Хязгаарт хүрвэл татаж амжсанаа хадгална
   async function older(sym, interval, key, pages, onStep) {
     const id = TD + sym + '|' + interval;
-    let r = await files.get(id); if (!r) r = await live(sym, interval, key);
+    let r = await saved(id); if (!r) r = await live(sym, interval, key);
     let limit = false;
     for (let i = 0; i < pages && !r.last; i++) {
       onStep(i + 1, pages);
@@ -227,12 +242,13 @@ const Data = (() => {
       const stuck = !p.last && p.oldest >= r.oldest;
       r = { bars: join(p.bars, r.bars), oldest: Math.min(r.oldest, p.oldest || r.oldest), last: p.last || stuck };
     }
-    await files.put(id, r).catch(() => {});
+    await store(id, r);
     return { ...r, limit };
   }
 
   // Binance-ээс сүүлийн ~4000 лааг хуудаслаж татна
-  async function crypto(sym, interval) {
+  const crypto = (sym, interval) => orSaved(BN + sym + '|' + interval, async () => ({ bars: await binance(sym, interval) }));
+  async function binance(sym, interval) {
     const page = end => ask('klines', { symbol: sym, interval, limit: 1000, ...(end && { endTime: end }) });
     let all;
     try { all = await page(0); }
@@ -349,6 +365,31 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
+  // ---------- ХУУЛБАР ----------
+  // Гаднаас авсан бүх ханш, мэдээг нэг файл болгоно. MT5-ын түүх сайтад шифртэй байдаг тул энд орохгүй
+  const MINE = /^~(td|bn|tl|fh)\|/, all = () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => MINE.test(x)));
+  async function summary() {
+    let bars = 0, last = 0; const set = new Set();
+    for (const k of await all()) { const r = await files.get(k), n = r?.f ? r.f.length / 6 : r?.bars?.length || 0; if (n) { bars += n; set.add(k.split('|')[1]); last = Math.max(last, r.t || 0); } }
+    return { syms: set.size, bars, last };
+  }
+  async function backup() {
+    const out = [];
+    for (const k of await all()) { const r = await files.get(k); out.push(JSON.stringify([k, r.f ? { ...r, f: [...r.f].map(x => isNaN(x) ? null : x) } : r])); }
+    return new Response(new Blob(['{"laa":1,"items":[' + out.join(',\n') + ']}']).stream().pipeThrough(new CompressionStream('gzip'))).blob();
+  }
+  // Хуулбараас сэргээнэ: байгаатай нь залгана, юуг ч дарж устгахгүй
+  async function restore(file) {
+    let j; try { j = await new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).json(); } catch { throw new Error('Энэ нь Лаагийн хуулбар файл биш байна.'); }
+    if (j.laa !== 1 || !Array.isArray(j.items)) throw new Error('Энэ нь Лаагийн хуулбар файл биш байна.'); let n = 0;
+    for (const [k, r] of j.items) {
+      if (typeof k !== 'string' || !MINE.test(k) || !r) continue;
+      if (Array.isArray(r.f) && r.f.length % 6 === 0) { const bars = unpack(Float64Array.from(r.f, x => x ?? NaN)).filter(b => b.timestamp > 0 && b.close > 0), old = await saved(k); await store(k, { ...r, bars: old ? join(bars, old.bars) : bars, oldest: Math.min(old?.oldest ?? Infinity, r.oldest ?? Infinity) }); n++; }
+      else if (!r.f && !await files.get(k)) { await files.put(k, r); n++; }
+    }
+    return n;
+  }
+
   // Replay-д зориулж хуучин үеийн цонх татна: now-оос өмнөх, цаашхи хэсгийг хамтад нь (нарийн лааны түүх богино тул)
   async function around(m, sym, tf, now, key) {
     const step = m === 'live' ? STEP[tf] : { m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[tf.slice(-1)] * parseInt(tf), end = Math.min(Date.now(), now + 1500 * step);
@@ -357,5 +398,5 @@ const Data = (() => {
     const P = await Promise.all([0, 1, 2].map(i => ask('klines', { symbol: sym, interval: tf, limit: 1000, endTime: end - i * 1000 * step })));
     return [...new Map(P.flat().map(x => [x[0], x])).values()].sort((a, b) => a[0] - b[0]).filter(r => r[6] < Date.now()).map(r => ({ timestamp: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
   }
-  return { around, brokerShift, CRYPTO, mse, world, mt5, vaultOpen, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
+  return { summary, backup, restore, around, brokerShift, CRYPTO, mse, world, mt5, vaultOpen, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
 })();

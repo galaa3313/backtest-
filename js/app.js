@@ -166,7 +166,7 @@
       if (m === 'world') return { bars: Data.group(await Data.world(sym), tf) };
       if (m === 'mt5') return { bars: await Data.mt5(sym, tf) };
       if (m === 'live') return Data.live(sym, tf, store.get('tdkey', ''));
-      if (m === 'crypto') return { bars: await Data.crypto(sym, tf) };
+      if (m === 'crypto') return Data.crypto(sym, tf);
       const f = await Data.files.get(sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); return { bars: Data.group(f, tf) };
     })();
     memo.set(id, { t: Date.now(), p }); if (memo.size > 24) memo.delete(memo.keys().next().value);
@@ -214,7 +214,7 @@
         got.win = false;
         if (Times.count(bars.length, i => real(bars[i].timestamp, S.tf) < keep) < 60 && !Times.isDay(S.tf)) { const w = await Data.around(S.m, S.sym, S.tf, keep, store.get('tdkey', '')); if (seq !== S.seq) return; if (w.length) { bars = w; got.win = true; } }
       } else learn(got, S.tf);
-      S.win = !!got.win; S.bars = bars; S.barsTf = S.tf; S.loaded = S.m + S.sym;
+      S.stale = got.stale ? [got.stale, got.why] : null; S.win = !!got.win; S.bars = bars; S.barsTf = S.tf; S.loaded = S.m + S.sym;
       store.set('last', { m: S.m, sym: S.sym, tf: S.tf });
     } catch (e) {
       if (seq !== S.seq) return;
@@ -241,7 +241,7 @@
     show(); renderTop(); runTest(); emit('bars'); startLive(); olderBar();
     // Датаны чанарын анхааруулга
     const m = meta();
-    notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
+    notice(S.stale ? `Эх сурвалжтай холбогдсонгүй. Хадгалсан ханшийг ${date(S.stale[0]).slice(0, 10)} хүртэл харуулж байна.` : m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
       : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
   }
   // ---------- БОДИТ ЦАГИЙН КРИПТО ----------
@@ -296,7 +296,7 @@
     tryAt = Date.now() + Math.min(step, 36e5);                // зах хаалттай үед эрхээ дэмий үрэхгүй
     const seq = S.seq, r = await Data.live(S.sym, S.tf, store.get('tdkey', '')).catch(() => null);
     if (!r || seq !== S.seq || S.rp) return;
-    const add = r.bars.filter(b => b.timestamp > last); if (!add.length) return;
+    const add = r.bars.filter(b => b.timestamp > last); if (!r.stale && S.stale) { S.stale = null; notice(''); } if (!add.length) return;
     tryAt = 0;
     for (const b of add) { S.bars.push(b); pushBar?.(b); }    // графикийн байрлалыг хөдөлгөхгүйгээр араас нь залгана
     renderQuote(); if (S.rtab === 'sum' || S.rtab === 'trades') runTest();
@@ -735,7 +735,7 @@
       let n = 0;
       el.innerHTML = (need ? '<p class="pad mute" style="margin:0">Алт, хувьцааны шинэ ханшинд Twelve Data-гийн үнэгүй түлхүүр хэрэгтэй. <button class="ghost" data-src="live">Түлхүүр оруулах</button></p>' : '')
         + G.map(([k, L]) => { const h = L.filter(([f, nm]) => hit(f[1], f[1].replace('/', ''), nm, k)).map(([f, nm]) => row(f, nm)).join(''); if (h) n++; return h && `<h3 class="pad">${k}</h3>` + h; }).join('')
-        + `<div id="tdMore"></div><p class="pad"><button class="ghost" data-src="${S.m}">Эх сурвалжаар нь үзэх</button></p>`;
+        + `<div id="tdMore"></div><p class="pad"><button class="ghost" data-src="${S.m}">Эх сурвалжаар нь үзэх</button> ${window.claude ? '' : '<button class="ghost" data-src="csv">Хадгалсан ханш, хуулбар</button>'}</p>`;
       clearTimeout(S.findT);
       if (q.length > 1 && !window.claude) S.findT = setTimeout(async () => {
         const L = (await Data.find(q)).filter(x => !names.has('live' + x[0]));
@@ -774,8 +774,9 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
       el.innerHTML = (S.pairs ? `<p class="pad mute" style="margin:0">Binance дээрх ${S.pairs.length} хослол, 24 цагийн арилжааны дүнгээр</p>` : '') + L.map(x => `<button class="item" data-s="${esc(x[0])}"><b style="grid-column:1/3">${esc(x[0])}</b><span style="text-align:right">${x.length > 2 ? `${price(x[2])}<br><small class="${cls(x[3])}">${pct(x[3])}</small>` : esc(x[1])}</span></button>`).join('') + (own ? `<button class="item" data-s="${q}"><b style="grid-column:1/4">${q} хослолыг Binance-ээс нээх</b></button>` : '') + '<p class="pad mute">Жагсаалтад байхгүй хослолыг бүтэн нэрээр нь бичнэ үү. Жишээ нь ARBUSDT</p>';
     } else {
       const names = await Data.files.list().catch(() => []);
-      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">Файл оруулах<input type="file" id="csvIn" accept=".csv,.txt,.laa" multiple hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. MT5-ын урт түүхийг .laa файлаар оруулна. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>`
+      el.innerHTML = `<div class="pad"><label class="main" style="display:inline-block;padding:8px 14px;border-radius:6px;cursor:pointer">Файл оруулах<input type="file" id="csvIn" accept=".csv,.txt,.laa" multiple hidden></label><p class="about">MetaTrader, Yahoo Finance зэргээс гаргасан CSV. Багана: date, open, high, low, close, volume. MT5-ын урт түүхийг .laa файлаар оруулна. Файл зөвхөн энэ төхөөрөмжид хадгалагдана.</p><p id="csvErr" class="dn" role="alert"></p></div>${window.claude ? '' : '<div class="pad" id="keepBox"></div>'}`
         + names.filter(n => hit(n)).map(n => `<div class="row" style="flex-wrap:nowrap"><button class="item" data-s="${esc(n)}"><b style="grid-column:1/4">${esc(n)}</b></button><button data-rm="${esc(n)}" aria-label="Файл устгах">×</button></div>`).join('');
+      emit('keepbox', $('keepBox'));
       $('csvIn').onchange = async e => {
 // Олон файлыг нэг дор оруулж болно. Алдаатай файл бусдыг нь зогсоохгүй
         const bad = []; let last = '', laaN = 0;
@@ -956,6 +957,6 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
     $('phoneDlg').showModal();
   };
   // ---------- БУСАД ФАЙЛД НЭЭЛТТЭЙ ФУНЦУУД (draw.js, indui.js, watch.js) ----------
-  window.Laa = { S, chart, $, esc, store, num, price, pct, pct2, cls, date, css, clone, ask, notice, on, emit, pick, route, INDEX, TFS, canon, isIntraday, LIVE, meta, symName, COLORS, load, openPanel, tab, digits, short, cfg, rpStop, rpInfo, paint, fetchBars, learn, real, now, matchTf };
+  window.Laa = { S, chart, $, esc, store, num, price, pct, pct2, cls, date, css, clone, ask, notice, on, emit, pick, route, INDEX, TFS, canon, isIntraday, LIVE, meta, download, symName, COLORS, load, openPanel, tab, digits, short, cfg, rpStop, rpInfo, paint, fetchBars, learn, real, now, matchTf };
   window.__laa = { S, chart };                               // алдаа хайхад хэрэгтэй
 })();
