@@ -118,9 +118,22 @@
 
   // ---------- ТААМАГ ----------
   const divOf = now => (window.MSE_DIV?.[S.m === 'mse' ? S.sym : ''] || []).filter(([t]) => Date.parse(t) <= now && Date.parse(t) > now - 366 * DAY).reduce((a, x) => a + x[1], 0);
+  const costOf = () => { const c = Laa.cfg(); return ((+c.fee || 0) + (+c.slip || 0)) / 100; };       // стратегийн тохиргоонд заасан шимтгэл + гулсалт, нэг талдаа
+  // Богино арилжаа: дараагийн өдрийн нээлтээр авбал өнгөрсөнд юу болдог байсан
+  function shortHTML(B, s) {
+    if (!(S.m === 'mse' || S.m === 'crypto' || ticker())) return '';
+    const O = D.odds, c = costOf(), key = s.t + '|' + s.c + '|' + c; if (O.sk !== key) { O.sk = key; O.s = DayTrade.run(B, c); } const r = O.s; if (!r) return '';
+    const u = S.m === 'mse' ? '₮' : '$', f = r.flow, P = v => v == null ? '–' : num(v, 0) + '%', lv = ['нам гүм', 'ердийн', 'идэвхтэй'][r.now.lv], L = r.like, a = r.all, best = [...L.days].sort((x, y) => y.net - x.net)[0];
+    return `<section class="fodds"><h3>Богино арилжаа</h3>${f ? `<p>Өдөрт дунджаар <b>${big(f.avg, u)}</b> арилжаалагддаг, ердийн өдөр <b>${big(f.med, u)}</b>. Сүүлийн өдөр ${big(f.today, u)}, өмнөх 20 өдрийн дунджаас ${num(r.now.rv, 1)} дахин: <b>${lv}</b>.</p>${S.m === 'mse' ? `<p class="mute">Ханшийг хөдөлгөхгүй авах, зарах хэмжээ: өдөрт ойролцоогоор ${big(f.med * .1, u)} хүртэл (ердийн өдрийн 10%).</p>` : ''}` : ''}
+      <p>Ийм өдрийн маргааш <b>нээлтээр авбал</b> (өнгөрсөн ${L.n} ижил төстэй өдөр):</p>
+      <div class="ftab"><table><thead><tr><th>Барих</th><th title="Тохиолдлын тал нь үүнээс дээгүүр, тал нь доогуур">Өөрчлөлт</th><th title="Барих хугацаанд хүрсэн хамгийн өндөр цэг, голч">Оргил</th><th title="Барих хугацаанд хүрсэн хамгийн доод цэг, голч">Ёроол</th><th>Өссөн</th><th title="Авах, зарах зардлыг хассаны дараа">Ашигтай</th></tr></thead><tbody>${L.days.map(d => `<tr><th>${d.d} өдөр</th><td class="${cls(d.ret)}">${pct2(d.ret)}</td><td>${pct2(d.top)}</td><td>${pct2(d.low)}</td><td>${P(d.up)}</td><td><b>${P(d.net)}</b></td></tr>`).join('')}</tbody></table></div>
+      <dl class="fg">${L.goals.map((g, i) => cell(`+${g.g}% хүрэх, 20 өдөрт`, `${P(g.hit)} <small>${g.day ? num(g.day, 0) + ' өдөрт' : ''}</small>`, '', `Бүх өдрөөр тооцвол ${P(a.goals[i].hit)}. Өдөр = хүрсэн тохиолдлын голч`)).join('')}${cell('Авах + зарах зардал', num(c * 200, 1) + '%')}</dl>
+      <p>${best.net >= 50 ? `Хамгийн олон удаа ашигтай байсан нь <b>${best.d} өдөр</b> барих (${P(best.net)}).` : `Аль ч хугацаанд тохиолдлын талаас цөөнд нь л ашигтай гарчээ. Хамгийн дээр нь <b>${best.d} өдөр</b> барих: ${P(best.net)}.`} Идэвхтэй өдрийн дараа +3% хүрэх нь ${P(r.byLevel[2].goals[0].hit)}, нам гүм өдрийн дараа ${P(r.byLevel[0].goals[0].hit)}.</p>
+      <p class="mute">${L.n < 100 ? 'Төстэй өдөр цөөн тул тоо нь тохиолдлын байж болно. ' : ''}Өнгөрсөн тоо ирээдүйг батлахгүй. Зөвлөмж биш, таамаг.</p></section>`;
+  }
   function oddsHTML(B, s) {
     if (!D.odds) return `<section class="fodds"><button class="main" data-a="odds">Таамаг бодох</button></section>`;
-    const O = D.odds, now = S.rp ? Laa.now() : Date.now(), key = s.t + '|' + s.c + '|' + (O.div ?? 'a'), cost = S.m === 'mse' ? .008 : .001;
+    const O = D.odds, now = S.rp ? Laa.now() : Date.now(), key = s.t + '|' + s.c + '|' + (O.div ?? 'a'), cost = costOf();
     if (O.key !== key) { O.key = key; O.d = O.div ?? divOf(now); O.r = Odds.run(B, cost, O.d); O.race = null; }
     const r = O.r; if (!r) return '<section class="fodds"><h3>Таамаг</h3><p class="mute">Таамаг бодоход дор хаяж 121 өдрийн ханш хэрэгтэй.</p></section>';
     if ((O.target || O.stop) && !O.race) O.race = Odds.race(B, O.target, O.stop, O.mo);
@@ -133,7 +146,7 @@
       <div class="fin"><label>Зорилтот ханш<input id="oT" inputmode="decimal" value="${O.target || ''}" placeholder="${price(s.c * 1.15)}"></label><label>Алдагдлын хязгаар<input id="oS" inputmode="decimal" value="${O.stop || ''}" placeholder="${price(s.c * .9)}"></label><label>Хугацаа<select id="oM">${[1, 3, 6, 12].map(m => `<option value="${m}"${m === O.mo ? ' selected' : ''}>${name(m)}</option>`).join('')}</select></label><label>Ногдол ашиг, жилд<input id="oD" inputmode="decimal" value="${O.d || ''}" placeholder="0"></label></div>
       ${O.race ? `<p class="frace">${O.target ? `Зорилтод хүрэх <b class="up">${P(O.race.hit)}</b>` : ''}${O.target && O.stop ? ', ' : ''}${O.stop ? `${O.target ? 'түрүүлж хязгаарт цохих' : 'Хязгаарт цохих'} <b class="dn">${P(O.race.stop)}</b>` : ''}, аль нь ч биш <b>${P(O.race.none)}</b></p>` : ''}
       <dl class="fg">${cell('Жилийн хэлбэлзэл', '±' + P(r.M.vol * 100), '', 'Нэг жилд ихэвчлэн хөдөлдөг хэмжээ')}${p2('Өнгөрсөн өсөлт, жилээр', (Math.exp(r.M.hist) - 1) * 100, `Сүүлийн ${num(r.M.years, 1)} жилийн дундаж`)}${p2('Тооцоонд авсан өсөлт', (Math.exp(r.M.drift) - 1) * 100, 'Өнгөрсөн өсөлтийн нэг хэсгийг л авна: түүх богино, хэлбэлзэл ихтэй байх тусам бага')}${cell('Ногдол ашгийн өгөөж', O.d ? num(O.d / s.c * 100, 1) + '%' : null)}</dl>
-      <p class="mute">${all.n >= 10 ? `Өнгөрсөн дээр шалгахад: ${all.n} удаагийн ${all.ok}-д нь жинхэнэ ханш зурваст багтсан (${P(all.ok / all.n * 100)}, зорилт 80%). Харин өсөх, унах чиглэлийг ${P(all.dir / all.n * 100)} зөв таасан${Math.abs(all.dir / all.n - .5) < .12 ? ', энэ нь зоос шидэхтэй ойролцоо' : ''}.` : 'Өнгөрсөн дээр шалгах түүх хүрэлцэхгүй байна.'} Зөвхөн ханшийн түүхээр бодсон. Тайлан, мэдээ, хөрвөх чадварыг тооцоогүй. Авах, зарах зөвлөмж биш.</p></section>`;
+      <p class="mute">${all.n >= 10 ? `Өнгөрсөн дээр шалгахад: ${all.n} удаагийн ${all.ok}-д нь жинхэнэ ханш зурваст багтсан (${P(all.ok / all.n * 100)}, зорилт 80%). Харин өсөх, унах чиглэлийг ${P(all.dir / all.n * 100)} зөв таасан${Math.abs(all.dir / all.n - .5) < .12 ? ', энэ нь зоос шидэхтэй ойролцоо' : ''}.` : 'Өнгөрсөн дээр шалгах түүх хүрэлцэхгүй байна.'} Зөвхөн ханшийн түүхээр бодсон. Тайлан, мэдээ, хөрвөх чадварыг тооцоогүй. Авах, зарах зөвлөмж биш.</p></section>` + shortHTML(B, s);
   }
 
   // Гадаад: Finnhub-ийн хариу
