@@ -134,7 +134,7 @@ const Data = (() => {
   const mtList = () => tx('readonly', s => s.getAllKeys()).then(k => k.filter(x => x.startsWith(MT)).map(x => x.slice(MT.length)));
 
   // Twelve Data API: хэрэглэгчийн өөрийн үнэгүй түлхүүрээр хувьцаа, валютын шинэ ханш татна
-  const STEP = { '15min': 9e5, '1h': 36e5, '4h': 144e5, '1day': 864e5, '1week': 6048e5 };
+  const STEP = { '5min': 3e5, '15min': 9e5, '1h': 36e5, '4h': 144e5, '1day': 864e5, '1week': 6048e5 };
   // Валютын зах Ням гарагийн 17:00-аас Баасан гарагийн 17:00 хүртэл (Нью-Йорк) нээлттэй. Бусад үеийн лаа жинхэнэ арилжаа биш
   function closedFx(t, step) {
     const d = new Date(t), w = d.getUTCDay();
@@ -189,7 +189,7 @@ const Data = (() => {
   // Сүүлийн хэсгийг татаж, өмнө нь хадгалсан түүхтэй залгана. Буцаах: {bars, last: түүхийн эхэнд хүрсэн эсэх}
   async function live(sym, interval, key) {
     // MT5-ын урт түүх оруулсан валют, алт: түүх + шинэ лаа = нэг тасралтгүй график
-    const base = sym.includes('/') && await baseOf(sym.replace('/', '')).catch(() => null);
+    const base = sym.includes('/') && interval !== '5min' && await baseOf(sym.replace('/', '')).catch(() => null);
     if (base) {
       const tf = { '15min': '15m', '1day': 'D', '1week': 'W' }[interval] || interval, src = tf === '15m' ? '15min' : '1h';
       let tail = null, note = '';
@@ -200,7 +200,7 @@ const Data = (() => {
         for (let i = 0, o = p; i < 3 && !o.last && o.oldest > day(base.d.u); i++) { o = await tdPage(sym, src, key, o.oldest); tail = join(o.bars, tail); }
       } catch (e) { note = e.message; }
       const x = decode(base.d, tf, tail);
-      return { bars: x.bars, oldest: 0, last: true, base: base.x.last, note };
+      return { bars: x.bars, oldest: 0, last: true, base: base.x.last, z: base.d.z, note };
     }
     if (!key) throw new Error('Энэ ханшийг үзэхэд Twelve Data-гийн үнэгүй түлхүүр хэрэгтэй.');
     const id = TD + sym + '|' + interval, p = await tdPage(sym, interval, key), old = await files.get(id).catch(() => null);
@@ -349,5 +349,13 @@ const Data = (() => {
     del: k => tx('readwrite', s => s.delete(k)),
   };
 
-  return { CRYPTO, mse, world, mt5, vaultOpen, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
+  // Replay-д зориулж хуучин үеийн цонх татна: now-оос өмнөх, цаашхи хэсгийг хамтад нь (нарийн лааны түүх богино тул)
+  async function around(m, sym, tf, now, key) {
+    const step = m === 'live' ? STEP[tf] : { m: 6e4, h: 36e5, d: 864e5, w: 6048e5 }[tf.slice(-1)] * parseInt(tf), end = Math.min(Date.now(), now + 1500 * step);
+    if (m === 'live') return key ? (await tdPage(sym, tf, key, end)).bars : [];
+    if (m !== 'crypto') return [];
+    const P = await Promise.all([0, 1, 2].map(i => ask('klines', { symbol: sym, interval: tf, limit: 1000, endTime: end - i * 1000 * step })));
+    return [...new Map(P.flat().map(x => [x[0], x])).values()].sort((a, b) => a[0] - b[0]).filter(r => r[6] < Date.now()).map(r => ({ timestamp: r[0], open: +r[1], high: +r[2], low: +r[3], close: +r[4], volume: +r[5] }));
+  }
+  return { around, brokerShift, CRYPTO, mse, world, mt5, vaultOpen, importLaa, mtList, live, older, find, STEP, crypto, stream, pairs, parseCSV, group, files, day };
 })();

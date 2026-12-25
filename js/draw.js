@@ -185,13 +185,14 @@
   function apply() {
     for (const o of items) chart.overrideOverlay({ id: o.id, visible: visible(o), extendData: { v: ++ver } });
     if (sel() && !visible(sel())) select(null);
+    Laa.emit('draw');
   }
   function rebuild(list) {
     chart.removeOverlay({ groupId: 'user' }); hover = null;
     const ids = new Set();
     // Танихгүй нэртэй, цэг нь дутуу мөрийг алгасана. Дугааргүй хуучин зураасанд дугаар өгнө
     items = (Array.isArray(list) ? list : []).filter(o => T[o?.name] && o.points?.length >= (T[o.name].n > 1 ? 2 : 1) && o.points.every(p => p && Number.isFinite(p.timestamp) && Number.isFinite(p.value))).map(o => ({ ...o, id: o.id && !ids.has(o.id) ? (ids.add(o.id), o.id) : uid() }));
-    items.forEach(add); if (!sel()) S.sel = null; renderBar(); renderTools();
+    items.forEach(add); if (!sel()) S.sel = null; renderBar(); renderTools(); Laa.emit('draw');
   }
   const uid = () => 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -199,6 +200,7 @@
   const dump = () => JSON.stringify(items.map(o => ({ id: o.id, name: o.name, extendData: o.extendData, points: o.points.map(p => ({ timestamp: p.timestamp, value: p.value })), style: o.style, lock: o.lock || undefined })));
   // Өөрчлөлт бүрийн дараа дуудна: хадгалаад, өмнөх байдлыг буцаах жагсаалтад нэмнэ
   function commit(o) {
+    Laa.emit('draw');
     if (S.rp && o) fresh.set(o.id, S.rp.k);
     const h = hist.get(key), now = dump(); if (!h || now === h.cur) return;
     h.u.push(h.cur); if (h.u.length > 100) h.u.shift(); h.r = []; h.cur = now; store.set(key, JSON.parse(now)); renderTools();
@@ -464,6 +466,8 @@
   });
 
   // ---------- БУСАД ХЭСЭГТЭЙ ХОЛБОХ ----------
+  // Хуваасан дэлгэцийн бусад графикт ижил зураасыг харуулна. Хэмжүүр нь тухайн графикийн лаагаар тоологддог тул орохгүй
+  Laa.drawings = () => items.filter(o => visible(o) && o.name !== 'measure').map(o => ({ id: o.id, name: reg(o.name), points: o.points.map(p => ({ ...p })), style: o.style, text: o.extendData }));
   on('bars', restore);
   on('sync', got => { if (got.includes(key) && !cur && !drag) { hist.delete(key); restore(); } });   // өөр төхөөрөмжөөс ирсэн зураас
   on('replay', () => { arm(null); fresh.clear(); apply(); });

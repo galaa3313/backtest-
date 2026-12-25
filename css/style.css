@@ -44,7 +44,7 @@ main{flex:1;display:grid;grid-template-columns:46px minmax(0,1fr) auto 46px;min-
 #rail button{padding:8px}
 #draw button{padding:7px}#draw svg{width:20px;height:20px;display:block;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #center{display:flex;flex-direction:column;min-width:0;min-height:0}
-#chartWrap{position:relative;flex:1 1 60%;min-height:0}
+#chartWrap{position:relative;min-height:0}
 #chart{position:absolute;inset:0;z-index:0;isolation:isolate}
 #legend{position:absolute;z-index:3;left:10px;top:6px;display:flex;gap:10px;align-items:baseline;pointer-events:none;white-space:nowrap}
 #symName{font-weight:600}#quote{font-size:13px}

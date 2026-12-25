@@ -41,7 +41,7 @@
   const accKey = () => 'acc.' + spec.kind;
   function loadAcc() {
     const c = cfg(), a = store.get(accKey(), {}), ok = (v, d, lo, hi) => typeof v === 'number' && v >= lo && v <= hi ? v : d;
-    acc = { cap: ok(a.cap, c.cap, 1, 1e15), lev: spec.kind === 'mse' ? 1 : ok(a.lev, spec.kind === 'fx' ? 100 : 1, 1, 1000), fee: ok(a.fee, c.fee, 0, 10), slip: ok(a.slip, c.slip, 0, 10), size: spec.size, ready: true, rate: () => 1, when: clock };
+    acc = { cap: ok(a.cap, c.cap, 1, 1e15), lev: spec.kind === 'mse' ? 1 : ok(a.lev, spec.kind === 'fx' ? 100 : 1, 1, 1000), fee: ok(a.fee, c.fee, 0, 10), slip: ok(a.slip, c.slip, 0, 10), size: spec.size, ready: true, rate: () => 1, when: clock, real: t => Laa.real(t) };
     const t = Laa.TFS[S.m].find(x => x[0] === S.barsTf) || []; acc.len = { minute: 6e4, hour: 36e5, day: DAY, week: 7 * DAY, month: 31 * DAY }[t[2]] * t[3] || 0;   // нэг лааны урт
   }
   const money = (v, sign) => `${sign && v > 0 ? '+' : ''}${num(v, spec.cur === '$' ? 2 : 0)}${spec.cur}`;
@@ -58,12 +58,15 @@
   // ---------- ЗАХИАЛГЫН САМБАР ----------
   // Лааны хугацаа солих үед app.js эдгээрийг дуудна
   const run = (ev = S.rp.ev, seg) => Paper.run(S.bars, S.rp.k, acc.ready ? acc : { ...acc, rate: () => 1 }, acc.ready ? ev : [], S.rp.base, seg);
-  const clock = i => S.rp?.part?.i === i ? S.rp.part.at : S.bars[i + 1]?.timestamp ?? S.bars[i].timestamp + 1;
+  const clock = i => S.rp?.part?.i === i ? S.rp.part.at : S.bars[i + 1] ? Laa.real(S.bars[i + 1].timestamp) : Laa.real(S.bars[i].timestamp) + 1;
   Laa.trade = {
     freeze: () => ({ recs: Paper.recs(run()), form: form && { ...form }, maxAt: clock(Math.min(S.rp.max, S.bars.length) - 1) }),
     complete: rest => Paper.recs(run(S.rp.ev, rest)),
     before: (recs, now) => Paper.recs({ closed: recs.filter(p => p.at1), open: recs.filter(p => !p.at1) }, now),
   };
+  // Хуваасан дэлгэцийн бусад графикт позиц, SL, TP-ийг ижил харуулна
+  Laa.trade.marks = () => !S.rp || !A ? { lines: [], trades: [] } : { lines: [...wanted()].map(([id, w]) => ({ id, ...w })), trades: [...A.closed, ...A.open] };
+  Laa.trade.tag = tagOf;
   const traded = () => S.rp.ev.length || S.rp.base?.recs.length;
   // Барьсан хугацааг уншихад амар болгоно: 45 мин, 4 цаг 30 мин, 2 өдөр 5 цаг, 23 өдөр
   const held = ms => {
@@ -257,7 +260,7 @@
   });
   const have = new Set(); let drag = '';
   // Байх ёстой шугамуудыг жагсааж, графикт байгаатай нь тулгана
-  function lines() {
+  function wanted() {
     const W = new Map(), shownForm = form && (S.panel === 'trade' || document.body.classList.contains('tk'));
     if (S.rp && A) {
       for (const p of A.open) {
@@ -266,6 +269,10 @@
       }
       if (shownForm) for (const k of ['sl', 'tp']) if (read(form[k]) > 0) W.set('f' + k, { v: read(form[k]), k, c: k === 'sl' ? '--dn' : '--up', text: v => { const l = read(form.lots) || 0; return `Шинэ ${k.toUpperCase()}${l ? '  ' + money(gain(form.dir, l, need(1, form.dir).px, v), 1) : ''}`; }, set: v => { form[k] = String(v); calc(); } });
     }
+    return W;
+  }
+  function lines() {
+    const W = wanted();
     // Позицын шошго зүүн захад, SL/TP-ийнх баруун захад. Ойрхон бол дараагийнхыг нь хажуу тийш шилжүүлнэ
     const used = []; for (const w of W.values()) { const y = chart.convertToPixel([{ value: w.v }], { paneId: 'candle_pane' })[0]?.y ?? 0; w.dx = used.filter(u => u[1] === !!w.k && Math.abs(u[0] - y) < 22).length * (phone.matches ? 120 : 250); used.push([y, !!w.k]); }
     for (const id of [...have]) if (!W.has(id)) { chart.removeOverlay({ id: 'ord-' + id }); have.delete(id); }
@@ -293,9 +300,10 @@
       return F;
     },
   });
+  function tagOf(p) { return { dir: p.dir, open: !p.at1, c: p.pnl >= 0 ? '--up' : '--dn', from: p.dir > 0 ? 'Авав' : 'Зарав', to: `${p.why === 'Гараар' ? 'Хаав' : p.why || ''} ${pct(p.pct)}${p.t1 ? ', ' + held(p.t1 - p.t0) : ''}` }; }
   let marks = '';
   function marker() {
-    const M = !S.rp || !A ? [] : [...A.closed, ...A.open].map(p => [p.i, p.px, p.at1 ? p.j : S.rp.k - 1, p.at1 ? p.xpx : bar().close, { dir: p.dir, open: !p.at1, c: p.pnl >= 0 ? '--up' : '--dn', from: p.dir > 0 ? 'Авав' : 'Зарав', to: `${p.why === 'Гараар' ? 'Хаав' : p.why || ''} ${pct(p.pct)}${p.t1 ? ', ' + held(p.t1 - p.t0) : ''}` }]);
+    const M = !S.rp || !A ? [] : [...A.closed, ...A.open].map(p => [p.i, p.px, p.at1 ? p.j : S.rp.k - 1, p.at1 ? p.xpx : bar().close, tagOf(p)]);
     const key = JSON.stringify(M); if (key === marks) return; marks = key;
     chart.removeOverlay({ groupId: 'rpm' });
     for (const [i, v, j, w, x] of M) chart.createOverlay({ name: 'laaTrade', groupId: 'rpm', lock: true, needDefaultPointFigure: false, extendData: x, points: [{ timestamp: S.bars[i].timestamp, value: v }, { timestamp: S.bars[j].timestamp, value: w }] });
@@ -311,7 +319,7 @@
     const t = A.eq - acc.cap, un = A.open.reduce((a, p) => a + p.pnl, 0);
     $('rpInfo').innerHTML = `${date(bar().timestamp)} <span class="mute">Данс</span> <b>${money(A.eq)}</b> <b class="${cls(t)}">${pct2(t / acc.cap * 100)}</b>${A.open.length ? ` <span class="mute">Нээлттэй</span> <b class="${cls(un)}">${money(un, 1)}</b>` : ''}`;
     $('rpSell').disabled = !A.open.length; $('rpSell').textContent = A.open.length > 1 ? 'Бүгдийг хаах' : 'Хаах';
-    table(); marker(); calc(); lines();
+    table(); marker(); calc(); lines(); Laa.emit('marks');
   }
   on('rp', update);
   on('replay', () => {

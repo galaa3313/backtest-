@@ -343,7 +343,6 @@
   const fresh = () => loaded && loaded.b === S.bars && loaded.k === S.m + S.sym + S.tf;
   // Доод дээд хоёрын хооронд ханш хаана байгааг заасан зураас
   const range = (t, lo, hi, p, note = '') => { const f = v => fmt(S.m, S.sym, v), x = hi > lo ? Math.max(0, Math.min(100, (p - lo) / (hi - lo) * 100)) : 50; return `<div class="wrange"><div class="wrt"><span>${t}</span><span class="mute">${note}</span></div><div class="wbar" role="img" aria-label="Доод ${f(lo)}, дээд ${f(hi)}, одоо ${f(p)}"><i style="left:${x}%"></i></div><div class="wrt"><b>${f(lo)}</b><b>${f(hi)}</b></div></div>`; };
-  const SOURCE = () => ({ mse: 'Монголын хөрөнгийн бирж (open.mse.mn), өдрийн ханш', world: 'Сайттай хамт ирсэн гадаад зах зээлийн өдрийн ханш', mt5: 'MT5 брокерын түүх', live: S.base ? 'MT5 брокерын түүх, цааш нь Twelve Data' : 'Twelve Data', crypto: 'Binance бирж', csv: 'Таны оруулсан файл' })[S.m];
   const big = v => v >= 1e9 ? num(v / 1e9, 2) + ' тэрбум' : v >= 1e6 ? num(v / 1e6, 2) + ' сая' : num(v, v >= 100 ? 0 : 2);
   let noteKey = '';
   function info() {
@@ -362,7 +361,7 @@
       + `<div class="wperf">${r.perf.map(([n, v]) => `<div><small>${n}</small><b class="${cls(v)}">${pct(v ?? NaN)}</b></div>`).join('')}</div>`
       + `<dl>${r.vol != null ? `<dt title="${tick ? 'Валют, алтны зах төвлөрсөн биржгүй тул MT5 үнэ хэдэн удаа өөрчлөгдсөнийг тоолдог' : ''}">${tick ? 'Үнийн өөрчлөлтийн тоо' : 'Дундаж арилжаа, ширхэг'}<small>сүүлийн ${r.vn} ${u}</small></dt><dd>${big(r.vol)}</dd>` : ''}
         <dt title="Сүүлийн ${r.rn} өөрчлөлтийн стандарт хазайлт">Ердийн хэлбэлзэл<small>нэг ${r.per === 'D' ? 'өдөрт' : r.per === 'W' ? '7 хоногт' : 'сард'} ихэвчлэн</small></dt><dd>${r.sd == null ? '–' : '±' + num(r.sd, 1) + '%'}</dd>
-        <dt>Датаны хугацаа</dt><dd>${ymd(r.start)}<small>${ymd(r.t)}${r.per === 'D' ? ' хүртэл' : '-ны лаа хүртэл'}</small></dd></dl><p class="mute wsrc">Эх сурвалж: ${SOURCE()}.${r.per === 'D' ? '' : ` Тоонуудыг ${r.per === 'W' ? '7 хоногийн' : 'сарын'} лаагаар бодсон тул ойролцоо.`}</p>`;
+        <dt>Датаны хугацаа</dt><dd>${ymd(r.start)}<small>${ymd(r.t)}${r.per === 'D' ? ' хүртэл' : '-ны лаа хүртэл'}</small></dd></dl><p class="mute wsrc">${r.per === 'D' ? '' : ` Тоонуудыг ${r.per === 'W' ? '7 хоногийн' : 'сарын'} лаагаар бодсон тул ойролцоо.`}</p>`;
     $('wState').innerHTML = state();
   }
   $('wNote').oninput = e => { const n = store.get('notes', {}); if (e.target.value.trim()) n[noteKey] = e.target.value; else delete n[noteKey]; store.set('notes', n); };

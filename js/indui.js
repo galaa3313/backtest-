@@ -243,8 +243,9 @@
   // Үндсэн график дээр хэдэн өнгө ашиглагдсаныг тоолж, дараагийнхыг өөр өнгөөр эхлүүлнэ
   const usedCol = a => D[a.n].many ? a.p.length : Math.max(0, ...D[a.n].L.map(l => typeof l[2] === 'number' ? l[2] + 1 : 0));
   const offset = list => list.filter(a => D[a.n].main).reduce((s, a) => s + usedCol(a), 0) % 6;
-  const save = () => store.set('inds3', S.inds);
-  const get = id => S.inds.find(a => a.id === id);
+  const save = () => { store.set('inds3', S.inds); Laa.emit('inds'); };
+  // Хуваасан дэлгэцийн хуулбар нь 'p:' угтвартай дугаартай, тохиргоо нь нэг
+  const bare = id => String(id).replace(/^p:/, ''), get = id => S.inds.find(a => a.id === bare(id));
   const count = n => S.inds.filter(a => a.n === n).length;
 
   // ---------- ХАРАГДАХ БАЙДАЛ ----------
@@ -267,9 +268,9 @@
   // Графикийн сангийн ойлгох зургийн тодорхойлолт. type-гүй бол зөвхөн босоо хэмжээст тооцогдоно (өөрсдөө зурна)
   function figures(a) {
     const d = D[a.n], out = [];
-    if (d.bar) out.push({ key: d.bar, type: 'bar', baseValue: 0, styles: ({ data, indicator }) => look[indicator.id]?.[d.isUp(data.current || {}, data.prev) ? '_up' : '_dn'] });
+    if (d.bar) out.push({ key: d.bar, type: 'bar', baseValue: 0, styles: ({ data, indicator }) => look[bare(indicator.id)]?.[d.isUp(data.current || {}, data.prev) ? '_up' : '_dn'] });
     if (d.own) return d.own.map(key => ({ key }));
-    for (const [key] of linesOf(a)) if (!d.hide?.[key]) out.push({ key, type: d.dot ? 'circle' : 'line', styles: ({ indicator }) => look[indicator.id]?.[key], ...(d.dot ? { attrs: ({ barSpace }) => ({ r: Math.max(1, Math.min(2.5, barSpace.halfGapBar * .6)) * (look[a.id]?.up.size || 1.5) / 1.5 }) } : {}) });
+    for (const [key] of linesOf(a)) if (!d.hide?.[key]) out.push({ key, type: d.dot ? 'circle' : 'line', styles: ({ indicator }) => look[bare(indicator.id)]?.[key], ...(d.dot ? { attrs: ({ barSpace }) => ({ r: Math.max(1, Math.min(2.5, barSpace.halfGapBar * .6)) * (look[a.id]?.up.size || 1.5) / 1.5 }) } : {}) });
     return out;
   }
   // Тоог богино, уншигдахуйц бичнэ
@@ -322,10 +323,10 @@
     poly(x1, a1, b1, x, y, y, d1 < 0 ? c1 : c2); poly(x, y, y, x2, a2, b2, d2 < 0 ? c1 : c2);
   }
   // Дэлгэцэд харагдах лааны хүрээ (баруун талын хоосон зай орно)
-  const span = () => { const v = chart.getVisibleRange(); return [Math.max(0, Math.floor(v.realFrom ?? v.from) - 1), Math.ceil(v.realTo ?? v.to) + 1]; };
-  function drawIchi({ ctx, indicator, xAxis, yAxis }, a) {
+  const span = (ch = chart) => { const v = ch.getVisibleRange(); return [Math.max(0, Math.floor(v.realFrom ?? v.from) - 1), Math.ceil(v.realTo ?? v.to) + 1]; };
+  function drawIchi({ ctx, indicator, xAxis, yAxis, chart: ch }, a) {
     const R = indicator.result, n = R.length, s = ichShift(a.p), st = look[a.id], X = i => xAxis.convertToPixel(i), Y = v => yAxis.convertToPixel(v);
-    const [from, to] = span(), at = (j, k) => j < n ? R[j]?.[k] : R[j - s]?.['f' + k];   // сүүлийн лаанаас цааш урагшлуулсан үүл
+    const [from, to] = span(ch), at = (j, k) => j < n ? R[j]?.[k] : R[j - s]?.['f' + k];   // сүүлийн лаанаас цааш урагшлуулсан үүл
     const up = st.a.color + '26', dn = st.b.color + '26';
     for (let j = from; j < Math.min(to, n - 1 + s); j++) {
       const p = at(j, 'a'), q = at(j, 'b'), r = at(j + 1, 'a'), t = at(j + 1, 'b'); if ([p, q, r, t].some(v => v == null)) continue;
@@ -338,8 +339,8 @@
     ctx.stroke();
   }
   // Pivot: үе бүрийн түвшинг хэвтээ зураасаар, төгсгөлд нь нэртэй нь зурна
-  function drawPivot({ ctx, indicator, xAxis, yAxis }, a) {
-    const R = indicator.result, st = look[a.id], [from, to] = span(), end = Math.min(to, R.length - 1), half = Math.max(.5, (xAxis.convertToPixel(1) - xAxis.convertToPixel(0)) / 2);
+  function drawPivot({ ctx, indicator, xAxis, yAxis, chart: ch }, a) {
+    const R = indicator.result, st = look[a.id], [from, to] = span(ch), end = Math.min(to, R.length - 1), half = Math.max(.5, (xAxis.convertToPixel(1) - xAxis.convertToPixel(0)) / 2);
     ctx.lineWidth = a.w; ctx.font = '11px Onest,sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom';
     for (const k of PV) for (let i = from; i <= end;) {
       const v = R[i]?.[k], p = R[i]?.p; if (v == null) { i++; continue; }
@@ -361,7 +362,7 @@
       const y = yAxis.convertToPixel(v); ctx.strokeStyle = css('--mute') + '80'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(B.width, y); ctx.stroke(); ctx.setLineDash([]);
     }
     if (d.fill) {                                            // дээд, доод зурвасын хооронд бүдэг дэвсгэр
-      const R = indicator.result, [from, to] = span(), pts = []; for (let i = from; i <= to && i < R.length; i++) if (R[i]?.up != null && R[i].dn != null) pts.push(i);
+      const R = indicator.result, [from, to] = span(o.chart), pts = []; for (let i = from; i <= to && i < R.length; i++) if (R[i]?.up != null && R[i].dn != null) pts.push(i);
       if (pts.length > 1) { ctx.fillStyle = look[a.id].up.color + '12'; ctx.beginPath(); pts.forEach(i => ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(R[i].up))); pts.reverse().forEach(i => ctx.lineTo(xAxis.convertToPixel(i), yAxis.convertToPixel(R[i].dn))); ctx.fill(); }
     }
     d.draw?.(o, a);
@@ -395,6 +396,11 @@
     dress(a); chart.removeIndicator({ id: a.id }); chart.createIndicator({ ...conf(a), paneId: paneOf(a) }, true); height(a);
     if (!D[a.n].main) chart.overrideYAxis({ paneId: paneOf(a), gap: { top: 24, bottom: 6 } });   // нэрийн мөр шугам дээр давхцахгүй зай
   }
+  // Бусад графикт үнийн дээрх индикаторуудыг (дундаж, зурвас г.м.) ижил загвараар нэмнэ
+  Laa.copyInds = ch => {
+    ch.removeIndicator();
+    for (const a of S.inds) if (D[a.n].main && !a.x) { if (!look[a.id]) dress(a); ch.createIndicator({ ...conf(a), id: 'p:' + a.id, paneId: PANE, createTooltipDataSource: () => ({ name: '', calcParamsText: '', features: [], legends: [] }) }, true); }
+  };
   function apply(a) { dress(a); chart.overrideIndicator(conf(a)); }
   function add(n, from) {
     const a = from ? { ...clean(from), id: uid(), x: 0 } : fresh(n);

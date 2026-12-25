@@ -15,6 +15,8 @@
 <link rel="stylesheet" href="css/watch.css">
 <link rel="stylesheet" href="css/trade.css">
 <link rel="stylesheet" href="css/cloud.css">
+<link rel="stylesheet" href="css/panes.css">
+<link rel="stylesheet" href="css/heat.css">
 </head>
 <body data-tab="chart">
 
@@ -31,6 +33,7 @@
     </select>
     <button id="indBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-7 4 4 4-8 5 6"/></svg>Индикатор</button>
     <button id="repBtn" title="Түүхийг лаа лаагаар нээж, арилжааны дадлага хийх"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6 4 12l7 6zM20 6l-7 6 7 6z"/></svg>Replay</button>
+    <button id="panesBtn" aria-haspopup="menu" title="Нэг хэрэгслийг хэд хэдэн хугацаагаар зэрэг харах"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM12 5v14M12 12h8"/></svg>Цонх</button>
   </div>
   <!-- Утсанд: бусад товчийг нээх цэс -->
   <button id="moreBtn" aria-label="Бусад" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
@@ -49,6 +52,8 @@
 
   <!-- ДУНД: график ба доорх дүн -->
   <section id="center">
+    <!-- Графикийн цонхнууд: үндсэн нь chartWrap, нэмэлтийг panes.js үүсгэнэ -->
+    <div id="cells" data-n="1">
     <div id="chartWrap">
       <div id="chart"></div>
       <!-- Зүүн дээд буланд: хэрэгслийн нэр, одоогийн ханш -->
@@ -63,6 +68,7 @@
         <button id="rpRand">Санамсаргүй цэг</button>
         <button id="rpCancel">Болих</button>
       </div>
+    </div>
     </div>
     <!-- Replay 2-р шат: удирдлага -->
     <div id="replay" hidden>
@@ -114,6 +120,7 @@
 </nav>
 
 <!-- Хувьцаа хайх цонх -->
+<div id="panesMenu" role="menu" hidden></div>
 <dialog id="symDlg">
   <div class="dhead"><input id="symQ" type="search" placeholder="Код эсвэл нэрээр хайх" autocomplete="off"><button class="x" data-close aria-label="Хаах">×</button></div>
   <div class="tabs" id="mktTabs"><button data-m="all">Бүгд</button><button data-m="mse" aria-selected="true">МХБ</button><button data-m="world" aria-selected="false">Гадаад</button><button data-m="mt5" aria-selected="false">MT5</button><button data-m="crypto" aria-selected="false">Крипто live</button><button data-m="live" aria-selected="false">Шууд API</button><button data-m="csv" aria-selected="false">Миний файл</button></div>
@@ -123,7 +130,7 @@
 <dialog id="indDlg"><div class="dhead"><h2>Индикатор</h2><button class="ghost" id="indClear" style="margin-left:auto">Графикийг хоослох</button><button class="x" data-close aria-label="Хаах">×</button></div><div id="indList"></div></dialog>
 
 <!-- Зах зээлийн нэгдсэн шинжилгээ -->
-<dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div id="mktBody"></div></dialog>
+<dialog id="mktDlg" class="wide"><div class="dhead"><h2>МХБ-ийн шинжилгээ</h2><button class="x" data-close aria-label="Хаах">×</button></div><div class="tabs" id="mktView" role="tablist"><button role="tab" data-v="heat" aria-selected="true">Зах зээлийн зураг</button><button role="tab" data-v="table" aria-selected="false">Шинжилгээ</button></div><div id="heatBody"><p class="mute">Хувьцаануудын датаг уншиж байна</p></div><div id="mktBody" hidden></div></dialog>
 
 <!-- Утсанд нээх QR -->
 <!-- Бүртгэл: нэвтрэх, хадгалалт, admin -->
@@ -143,12 +150,15 @@
 <script src="js/strategies.js"></script>
 <script src="js/analysis.js"></script>
 <script src="js/data.js"></script>
+<script src="js/times.js"></script>
 <script src="js/app.js"></script>
 <script src="js/draw.js"></script>
 <script src="js/indui.js"></script>
 <script src="js/watch.js"></script>
 <script src="js/paper.js"></script>
 <script src="js/trade.js"></script>
+<script src="js/panes.js"></script>
+<script src="js/heat.js"></script>
 <script src="js/cloud.js"></script>
 </body>
 </html>

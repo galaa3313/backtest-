@@ -1,0 +1,10 @@
+/* ЗАХ ЗЭЭЛИЙН ЗУРАГ */
+#mktDlg .tabs{padding:0 12px}#mktDlg[open]{height:92dvh}#heatBody{flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 14px 8px}#heatBody[hidden],#mktBody[hidden]{display:none}
+.hbar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:8px}.hbar p{margin:0;font-size:13px;color:var(--mute)}.hbar p b:first-child{color:var(--ink)}
+.hseg{display:flex;background:var(--field);border-radius:6px;padding:3px}.hseg button{padding:4px 10px;font-size:13px}.hseg [aria-pressed=true]{background:var(--pane)}
+.hday{display:flex;align-items:center;gap:2px}.hday button{font-size:18px;padding:2px 10px}.hday input{padding:4px 8px}
+#hMap{position:relative;flex:1;min-height:260px;overflow:hidden}
+#hMap button{position:absolute;display:grid;align-content:center;justify-items:center;gap:1px;padding:0;border-radius:0;border:1px solid var(--pane);overflow:hidden;line-height:1.15;color:var(--pane);background:var(--mute)}
+#hMap .u{background:color-mix(in srgb,var(--up) var(--a),var(--field))}#hMap .d{background:color-mix(in srgb,var(--dn) var(--a),var(--field))}
+#hMap button:hover,#hMap button:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;z-index:2;filter:none}#hMap b{font-weight:700}
+@media (max-width:900px){.hseg button,.hday button{min-height:40px}#hMap{min-height:360px}#heatBody{overflow:auto}}

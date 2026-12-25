@@ -49,12 +49,12 @@
     mse: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     world: [['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     mt5: [['15m', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['D', 'Өдөр', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
-    live: [['15min', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1day', 'Өдөр', 'day', 1], ['1week', '7 хон', 'week', 1]],
+    live: [['5min', '5м', 'minute', 5], ['15min', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1day', 'Өдөр', 'day', 1], ['1week', '7 хон', 'week', 1]],
     csv: [['D', 'Файлаар', 'day', 1], ['W', '7 хоног', 'week', 1], ['M', 'Сар', 'month', 1]],
     crypto: [['5m', '5м', 'minute', 5], ['15m', '15м', 'minute', 15], ['1h', '1ц', 'hour', 1], ['4h', '4ц', 'hour', 4], ['1d', 'Өдөр', 'day', 1], ['1w', '7 хон', 'week', 1]],
   };
   // Ижил хугацааг эх сурвалж бүр өөрөөр нэрлэдэг ("D", "1d", "1day"). Нэг нэршилд буулгаж, зах зээл солиход хугацаа хэвээр үлдэнэ
-  const canon = t => ({ '15min': '15m', '1d': 'D', '1day': 'D', '1w': 'W', '1week': 'W' })[t] || t;
+  const canon = t => ({ '5min': '5m', '15min': '15m', '1d': 'D', '1day': 'D', '1w': 'W', '1week': 'W' })[t] || t;
   const matchTf = m => (TFS[m].find(t => canon(t[0]) === S.want) || TFS[m].find(t => canon(t[0]) === 'D'))[0];
   // Зах зээл бүрийн анхны тохиргоо. Шимтгэл, зөрүү нь ТААМАГ тул хэрэглэгч өөрийнхөөрөө солино
   const CFG = {
@@ -135,14 +135,15 @@
   });
 
   // Өнгөний горимыг графикт хэрэглэнэ
-  function paint() {
+  // ch = будах график. Хуваасан дэлгэцийн жижиг графикууд ч мөн ижил загвартай
+  function paint(ch = chart) {
     const c = n => css(n), txt = { color: c('--mute'), family: 'Onest,sans-serif' };
     const bar = { upColor: c('--up'), downColor: c('--dn'), noChangeColor: c('--mute'), upBorderColor: c('--up'), downBorderColor: c('--dn'), noChangeBorderColor: c('--mute'), upWickColor: c('--up'), downWickColor: c('--dn'), noChangeWickColor: c('--mute') };
     const full = !INDEX[S.m] || meta()?.full, type = full ? store.get('ctype', 'candle_solid') : 'area'; // зөвхөн хаалттай бол шугамаар
     const phone = innerWidth < 900;
     // Индикаторын нэрийн хажуудах товчнууд: тохируулах, арилгах
     const feat = (id, code, size) => ({ id, position: 'middle', type: 'icon_font', content: { family: 'Onest,Segoe UI Symbol,sans-serif', code }, size, color: c('--mute'), activeColor: c('--dn'), backgroundColor: 'transparent', activeBackgroundColor: c('--field'), borderRadius: 4, marginLeft: 4, marginTop: 1, marginRight: 0, marginBottom: 0, paddingLeft: 5, paddingRight: 5, paddingTop: 1, paddingBottom: 1 });
-    chart.setStyles({
+    ch.setStyles({
       grid: { horizontal: { color: c('--line'), style: 'solid', size: .5 }, vertical: { show: false } },
       candle: { type, bar, area: { lineColor: c('--blue'), lineSize: 2, value: 'close', backgroundColor: [{ offset: 0, color: c('--blue') + '05' }, { offset: 1, color: c('--blue') + '30' }], point: { color: c('--blue'), rippleColor: c('--blue') + '40' } },
         priceMark: { high: { color: c('--mute') }, low: { color: c('--mute') }, last: { upColor: c('--up'), downColor: c('--dn'), noChangeColor: c('--mute'), text: { family: 'Onest,sans-serif' } } },
@@ -156,30 +157,64 @@
     });
   }
 
+  // Нэг хэрэгсэл, нэг хугацааны лааг авна. Ойрхон давтаж асуувал санаснаа өгч, API-ийн эрхийг хэмнэнэ
+  const memo = new Map();
+  function fetchBars(m, sym, tf, age = 55e3) {
+    const id = [m, sym, tf].join('|'), c = memo.get(id); if (c && Date.now() - c.t < age) return c.p.then(r => ({ ...r, bars: r.bars.slice() }));
+    const p = (async () => {
+      if (m === 'mse') return { bars: Data.group(await Data.mse(sym), tf) };
+      if (m === 'world') return { bars: Data.group(await Data.world(sym), tf) };
+      if (m === 'mt5') return { bars: await Data.mt5(sym, tf) };
+      if (m === 'live') return Data.live(sym, tf, store.get('tdkey', ''));
+      if (m === 'crypto') return { bars: await Data.crypto(sym, tf) };
+      const f = await Data.files.get(sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); return { bars: Data.group(f, tf) };
+    })();
+    memo.set(id, { t: Date.now(), p }); if (memo.size > 24) memo.delete(memo.keys().next().value);
+    p.catch(() => memo.delete(id)); return p.then(r => ({ ...r, bars: r.bars.slice() }));
+  }
+  // ---------- ЖИНХЭНЭ ЦАГ ----------
+  // Өдрийн лааны шошгыг жинхэнэ эхлэх цаг болгох зөрүү (times.js). Хэрэгсэл бүрд нэг удаа олно
+  const zone = { id: '', off: null };
+  const offOf = () => { if (zone.id !== S.m + S.sym) { zone.id = S.m + S.sym; zone.off = S.m === 'mt5' ? (z => t => -Data.brokerShift(t, z))(meta()?.z) : S.m === 'live' ? null : () => 0; } return zone.off; };
+  const real = (t, tf = S.barsTf) => Times.isDay(tf) ? t + (offOf()?.(t) || 0) : t;
+  // Датагаа авмагц зөрүүг тогтооно: MT5 бол яг мэдэгдэнэ, бусдад өдөр ба цагийн лааг тулгаж олно
+  function learn(r, tf, other, otherTf) {
+    if (offOf()) return; let f = null;
+    if (r.z != null) f = t => -Data.brokerShift(t, r.z);
+    else if (other?.length && r.bars.length && Times.isDay(tf) !== Times.isDay(otherTf)) f = Times.isDay(tf) ? Times.calib(r.bars, other) : Times.calib(other, r.bars);
+    if (!f) return; zone.off = f; return f;
+  }
+  // Replay-ийн одоогийн мөч: сүүлийн нээгдсэн лаа хаагдсан жинхэнэ цаг
+  const now = () => { const r = S.rp, n = S.bars[r.k]; return r.part ? r.part.at : n ? real(n.timestamp) : real(S.bars.at(-1).timestamp) + Times.len(S.barsTf); };
+
   // Сонгосон хувьцааг ачаалж бүх дэлгэцийг шинэчилнэ
   async function load() {
     stopLive();
     const seq = ++S.seq;                                     // хурдан сольсон үед хуучин хариуг хаяна
     // Replay дунд зөвхөн лааны хугацаа солигдвол данс, арилжаа, бөглөж байсан захиалгатайгаа тэр мөчөөсөө үргэлжилнэ (keep)
-    const rp = S.rp, keep = rp && S.loaded === S.m + S.sym && S.bars.length ? rp.part?.at ?? S.bars[rp.k]?.timestamp ?? S.bars.at(-1).timestamp + 1 : 0;
-    const old = keep ? { bars: S.bars, tf: S.barsTf, k: rp.k, part: rp.part, ...Laa.trade.freeze() } : null;
+    const rp = S.rp; let keep = rp && S.loaded === S.m + S.sym && S.bars.length ? now() : 0;
+    const old = keep ? { bars: S.bars, tf: S.barsTf, win: S.win, known: !!offOf(), k: rp.k, part: rp.part, ...Laa.trade.freeze() } : null;
     // Шинэ хугацаагаар үргэлжлүүлэх боломжгүй бол хуучин график руугаа юу ч алдалгүй буцна
-    const back = msg => { S.tf = old.tf; S.bars = old.bars; S.res = null; show(); renderTop(); startReplay(old.k, old); if (old.part) { S.bars[old.part.i] = old.part.now; S.rp.part = old.part; chart.resetData(); rpInfo(); } emit('bars'); notice(msg); };
-    if (rp) endReplay(false);
+    const back = msg => { S.tf = S.barsTf = old.tf; S.win = old.win; S.bars = old.bars; S.res = null; show(); renderTop(); startReplay(old.k, old); if (old.part) { S.bars[old.part.i] = old.part.now; S.rp.part = old.part; chart.resetData(); rpInfo(); } emit('bars'); notice(msg); };
+    // Хугацаа солих зуур хуваасан цонхнууд хэвээр зогсоно (swap)
+    S.swap = !!keep; if (rp) endReplay(false);
     pickReplay(false);
     if (!TFS[S.m].some(t => t[0] === S.tf)) S.tf = matchTf(S.m);
     tryAt = 0; renderTop(); notice('Датаг ачаалж байна'); $('older').hidden = true;
     try {
-      let bars;
-      if (S.m === 'mse') bars = Data.group(await Data.mse(S.sym), S.tf);
-      else if (S.m === 'world') bars = Data.group(await Data.world(S.sym), S.tf);
-      else if (S.m === 'mt5') bars = await Data.mt5(S.sym, S.tf);
-      else if (S.m === 'live') { const r = await Data.live(S.sym, S.tf, store.get('tdkey', '')); bars = r.bars; S.tdLast = r.last; S.base = r.base; S.note = r.note; }
-      else if (S.m === 'crypto') bars = await Data.crypto(S.sym, S.tf);
-      else { const f = await Data.files.get(S.sym); if (!f) throw new Error('Файл олдсонгүй. Дахин оруулна уу.'); bars = Data.group(f, S.tf); }
+      const got = await fetchBars(S.m, S.sym, S.tf, keep ? 18e5 : 55e3); let bars = got.bars;
+      if (S.m === 'live') { S.tdLast = got.last; S.base = got.base; S.note = got.note; }
       if (seq !== S.seq) return;
       if (!bars.length) throw new Error('Дата хоосон байна.');
-      S.bars = bars; S.barsTf = S.tf; S.loaded = S.m + S.sym;
+      if (keep) {
+        const src = old.bars.slice(0, old.k), f = learn(got, S.tf, src, old.tf);
+        // Зөрүү дөнгөж тодорхой болсон бол өмнөх тэмдэглэсэн цагуудыг жинхэнэ цаг руу шилжүүлнэ
+        if (f && !old.known && Times.isDay(old.tf)) { keep += f(keep); old.maxAt += f(old.maxAt); for (const x of old.recs) for (const k of ['at', 'at1', 't0', 't1']) if (x[k]) x[k] += f(x[k]); }
+        // Нарийн лааны түүх тэр үе хүртэл хүрэхгүй бол тухайн үеийн хэсгийг тусад нь татна
+        got.win = false;
+        if (Times.count(bars.length, i => real(bars[i].timestamp, S.tf) < keep) < 60 && !Times.isDay(S.tf)) { const w = await Data.around(S.m, S.sym, S.tf, keep, store.get('tdkey', '')); if (seq !== S.seq) return; if (w.length) { bars = w; got.win = true; } }
+      } else learn(got, S.tf);
+      S.win = !!got.win; S.bars = bars; S.barsTf = S.tf; S.loaded = S.m + S.sym;
       store.set('last', { m: S.m, sym: S.sym, tf: S.tf });
     } catch (e) {
       if (seq !== S.seq) return;
@@ -192,16 +227,12 @@
       $('notice').classList.add('big'); $('notice').append(b); return;
     }
     if (keep) {
-      let k = 0; while (k + 1 < S.bars.length && S.bars[k + 1].timestamp <= keep) k++;   // хаагдаагүй байсан лааг оруулахгүй
-      let part = null; const b = S.bars[k];
-      if (b && b.timestamp < keep) {
-        // Долоо хоногийн дунд явж байсан бол одоог хүртэлх хэсгээс нь дутуу лаа угсарна. Үлдсэн хэсэг нь дараагийн алхамд нээгдэнэ
-        const end = S.bars[k + 1]?.timestamp ?? Infinity, op = old.part;
-        // Хуучин график өөрөө дутуу лаатай байсан бол түүний нээгдсэн, нээгдээгүй хэсгийг тусад нь авна
-        const F = [...old.bars.slice(0, op ? op.i : old.k), ...(op ? [op.now] : [])].filter(x => x.timestamp >= b.timestamp), R = [...(op?.rest ? [op.rest] : []), ...old.bars.slice(old.k)].filter(x => x.timestamp < end);
-        const mix = L => ({ timestamp: b.timestamp, open: L[0].open, high: Math.max(...L.map(x => x.high)), low: Math.min(...L.map(x => x.low)), close: L.at(-1).close, volume: L.reduce((a, x) => a + (x.volume || 0), 0) });
-        if (F.length) part = { i: k, at: keep, full: b, now: mix(F), rest: R.length ? { ...mix(R), at: end === Infinity ? R.at(-1).timestamp + 1 : end } : null };
-        k++;                                                 // хуучин лаа нь илүү урт байсан бол энэ лаа бүтэн хаагдсан
+      // Одоогийн мөчид хаагдсан лаанууд ба дутуу лаа. Дутуу лааны үлдсэн хэсэг нь дараагийн алхамд нээгдэнэ
+      const op = old.part, src = [...old.bars.slice(0, op ? op.i : old.k), ...(op ? [op.now] : [])], from = t => real(t, old.tf), c = Times.cut(S.bars, S.tf, t => real(t), keep, src, old.tf, from);
+      let k = c.k, part = null;
+      if (c.part) {
+        const b = S.bars[k], end = S.bars[k + 1] ? real(S.bars[k + 1].timestamp) : real(b.timestamp) + Times.len(S.tf), R = [...(op?.rest ? [op.rest] : []), ...old.bars.slice(old.k)].filter(x => from(x.timestamp) < end);
+        part = { i: k, at: keep, full: b, now: c.part, rest: R.length ? { ...Times.mix(R, b.timestamp), at: end } : null }; k++;
       }
       if (k < 30) return back('Энэ хугацаанд тэр өдрөөс өмнөх түүх хүрэлцэхгүй тул replay хэвээр үлдлээ.');
       if (part) { S.bars = S.bars.slice(); S.bars[part.i] = part.now; }
@@ -211,7 +242,7 @@
     // Датаны чанарын анхааруулга
     const m = meta();
     notice(m && !m.full && S.m === 'world' ? 'Энэ хэрэгслийн өдөрт нэг л ханш байна (нээлт, дээд, доодгүй).' : m && !m.full ? 'Энэ хувьцааны зөвхөн хаалтын ханш байна (ширхэг, өдрийн дээд доодгүй). Бүтэн датаг татах заавар README файлд бий.'
-      : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : S.m === 'crypto' ? Object.values(NEAR).find(x => x[0] === S.sym)?.[1] || '' : '');
+      : m?.bad ? 'Энэ хувьцааны түүхэнд учир нь тодорхойгүй том үсрэлт бий. Тестийн дүнд бүү найд.' : '');
   }
   // ---------- БОДИТ ЦАГИЙН КРИПТО ----------
   let liveOff = null;                                        // холболт таслах функц
@@ -232,7 +263,7 @@
   // Шууд API: хэдэн оноос хойших түүх байгааг хэлж, хуучныг нь нэмж татах товч гаргана
   function olderBar(msg = '') {
     const el = $('older'); el.hidden = S.m !== 'live' || !!S.rp || !S.bars.length; if (el.hidden) return;
-    if (S.base) { const d = String(S.base); el.innerHTML = `<span>${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш. ${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6)} хүртэл MT5, цааш Twelve Data${S.note ? '. ' + esc(S.note) : ''}</span>`; return; }
+    if (S.base) { el.innerHTML = `<span>${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш${S.note ? '. ' + esc(S.note) : ''}</span>`; return; }
     el.innerHTML = `<span>${msg || `${date(S.bars[0].timestamp).slice(0, 10)}-аас хойш, ${num(S.bars.length, 0)} лаа`}</span>${S.tdLast ? '' : '<button class="ghost" id="olderGo">Хуучин түүх нэмэх</button>'}`;
     if ($('olderGo')) $('olderGo').onclick = async () => {
       const seq = S.seq, sym = S.sym, tf = S.tf; $('olderGo').disabled = true;
@@ -250,7 +281,7 @@
   // Хэрэгслийг хаанаас авахыг программ өөрөө шийднэ: шууд API боломжгүй бол MT5, эсвэл багцалсан дата
   const has = (m, s) => INDEX[m].list.some(x => x.s === s);
   // Түлхүүргүй хүнд алт, еврог Binance-ийн нээлттэй ханшаар лаатай харуулна (яг ижил биш, ойролцоо ханш)
-  const NEAR = { 'XAU/USD': ['PAXGUSDT', 'Алт: Binance дээрх PAXG токены ханш. 1 токен = 1 унци алт тул алтны ханштай ойролцоо, гэхдээ яг ижил биш.'], 'EUR/USD': ['EURUSDT', 'Евро: Binance дээрх EUR/USDT ханш. EUR/USD-тэй ойролцоо, гэхдээ яг ижил биш.'] };
+  const NEAR = { 'XAU/USD': ['PAXGUSDT'], 'EUR/USD': ['EURUSDT'] };
   function route(m, s) {
     if (m === 'live' && (window.claude || !store.get('tdkey', ''))) { const c = s.replace('/', ''); return S.mt.includes(c) ? [m, s] : has('mt5', c) ? ['mt5', c] : NEAR[s] && !window.claude ? ['crypto', NEAR[s][0]] : has('world', c) ? ['world', c] : window.claude ? null : [m, s]; }
     if (m === 'crypto' && window.claude) return has('world', s) ? ['world', s] : null;
@@ -583,11 +614,12 @@
   // k = дэлгэцэд харагдах лааны тоо. Түүнээс хойшхи нь нуугдана
   // old = өөр хугацаанаас авчирсан данс, захиалга; part = дутуу лаа
   function startReplay(k, old, part = null) {
+    S.swap = false;
     pickReplay(false); stopLive();                           // дасгалын үед одоогийн ханш орж ирэхгүй
     k = Math.max(30, Math.min(S.bars.length - 1, k));
     // ev = хийсэн үйлдлүүд, max = хамгийн хол нээж үзсэн лаа
     S.rp = { k, k0: k, id: 0, ev: [], max: k, part, base: old ? { k, recs: old.recs } : null, form: old?.form };
-    if (old) S.rp.max = Math.max(k, S.bars.filter(b => b.timestamp < old.maxAt).length);
+    if (old) S.rp.max = Math.max(k, S.bars.filter(b => real(b.timestamp) < old.maxAt).length);
     $('rpSeek').max = S.bars.length; $('rpSeek').min = Math.min(30, k);
     clearStrat();                                            // ирээдүйн арилжааны тэмдэг, шугамыг нууна
     $('older').hidden = true; $('replay').hidden = false; $('repBtn').setAttribute('aria-pressed', true); notice('');
@@ -602,8 +634,18 @@
   function rpStep() {
     const r = S.rp; if (!r) return;
     if (r.part) { fillPart(); return rpInfo(); }              // эхлээд дутуу лаагаа гүйцээнэ
+    if (S.win && S.bars.length - r.k < 300) extend();
     if (r.k >= S.bars.length) { rpStop(); return notice('Түүх дууслаа. Доорх дүнгээ хараад "Дуусгах" дарна уу.'); }
     pushBar?.(S.bars[r.k++]); r.max = Math.max(r.max, r.k); rpInfo();
+  }
+  // Хэсэгчлэн татсан түүхийн төгсгөлд дөхөхөд дараагийн хэсгийг урьдчилж залгана
+  let ahead = 0;
+  async function extend() {
+    const last = S.bars.at(-1).timestamp, seq = S.seq; if (ahead === last || last > Date.now() - 2 * Times.len(S.barsTf)) return; ahead = last;
+    const w = await Data.around(S.m, S.sym, S.barsTf, last + 1200 * Times.len(S.barsTf), store.get('tdkey', '')).catch(() => []);
+    if (seq !== S.seq || !S.rp) return; const add = w.filter(b => b.timestamp > last); if (!add.length) return;
+    // Хоёр хэсгийн дунд цоорхой үлдэхээр бол залгахгүй
+    if (w[0].timestamp <= last) { S.bars.push(...add); $('rpSeek').max = S.bars.length; }
   }
   // Дутуу лааг бүтэн болгоно. walk = үлдсэн хэсэгт нь SL, TP хүрсэн эсэхийг шалгах
   function fillPart(walk = true) {
@@ -618,7 +660,7 @@
     r.k = k; r.max = Math.max(r.max, r.k);
     r.k0 = Math.min(r.k0, r.k);                              // эхлэлээс цааш ухарвал эхлэл өөрөө зөөгдөнө
     r.ev = r.ev.filter(e => e.k <= r.k);
-    if (r.base && r.k < r.base.k) r.base = { k: r.k, recs: Laa.trade.before(r.base.recs, S.bars[r.k].timestamp) };   // авчирсан арилжааг тэр цаг руу нь буцаана
+    if (r.base && r.k < r.base.k) r.base = { k: r.k, recs: Laa.trade.before(r.base.recs, now()) };   // авчирсан арилжааг тэр цаг руу нь буцаана
     // Хуучин хэсгийг харж байсан бол ухрахад харагдац нь үсрэхгүй
     const v = chart.getVisibleRange(), away = v.to < before - 1;
     chart.resetData();
@@ -634,6 +676,7 @@
   }
   function endReplay(redraw = true) {
     rpStop(); if (S.rp?.part) S.bars[S.rp.part.i] = S.rp.part.full; S.rp = null; $('replay').hidden = true; $('repBtn').setAttribute('aria-pressed', false); chart.removeOverlay({ groupId: 'rp' }); layout(); emit('replay');
+    if (redraw && S.win) { S.win = false; return load(); }     // replay-ийн тусгай хэсгээс ердийн график руу буцна
     if (redraw) { notice(''); show(); renderTop(); runTest(); startLive(); olderBar(); }
   }
   $('repBtn').onclick = () => S.rp ? endReplay() : pickReplay(!S.pick);
@@ -683,7 +726,7 @@
       const names = new Map([...LIVE.flatMap(g => g[1].map(x => ['live' + x[0], x[1]])), ...Data.CRYPTO.map(x => ['crypto' + x[0], x[1]]), ...MSE_INDEX.list.map(x => ['mse' + x.s, x.n])]);
       const G = [...(q ? [] : [['Миний жагсаалт', S.favs.map(f => [f, names.get(f[0] + f[1]) || ''])]]),
         ...LIVE.slice(0, 2).map(([k, L]) => [k, L.map(x => [['live', x[0]], x[1]])]),
-        ['Индекс, түүхий эд (MT5)', INDEX.mt5.list.filter(x => /index|oil|metal/.test(x.k) && x.s !== 'XAUUSD').map(x => [['mt5', x.s], x.n])],
+        ['Индекс, түүхий эд', INDEX.mt5.list.filter(x => /index|oil|metal/.test(x.k) && x.s !== 'XAUUSD').map(x => [['mt5', x.s], x.n])],
         ['Монголын хөрөнгийн бирж', MSE_INDEX.list.map(x => [['mse', x.s], x.n])],
         ['Крипто', Data.CRYPTO.map(x => [['crypto', x[0]], x[1]])],
         ...LIVE.slice(2, 4).map(([k, L]) => [k, L.map(x => [['live', x[0]], x[1]])])];
@@ -759,11 +802,11 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
   const MK = { res: null, key: 'value', liq: 2 };            // эрэмбэлэх багана, хөрвөх чадварын шүүлт
   const MCOLS = [['close', 'Ханш'], ['m1', '1 сар'], ['m3', '3 сар'], ['ytd', 'Оны эхнээс'], ['y1', '1 жил'], ['fromHi', 'Жилийн дээдээс'], ['vol', 'Хэлбэлзэл'], ['dd', 'Их уналт'], ['value', 'Өдрийн дүн ₮'], ['traded', 'Арилжаатай өдөр'], ['surge', 'Идэвх']];
   $('mktBtn').onclick = async () => {
-    $('mktDlg').showModal(); if (MK.res) return drawMarket();
+    $('mktDlg').showModal(); if (MK.res) { drawMarket(); return emit('market', MK.list); }
     // Бүх хувьцааны датаг ачаалж нэг дор тооцно
     const list = []; $('mktBody').textContent = 'Тооцож байна';
     for (const m of MSE_INDEX.list) try { list.push({ s: m.s, n: m.n, bars: await Data.mse(m.s) }); } catch { /* файл дутуу */ }
-    MK.res = Market.run(list); drawMarket();
+    MK.res = Market.run(list); MK.list = list; drawMarket(); emit('market', list);
   };
   function drawMarket() {
     const { asOf, rows, sum: s } = MK.res, d = new Date(asOf).toISOString().slice(0, 10), old = (Date.now() - asOf) / 864e5;
@@ -912,6 +955,6 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
     $('phoneDlg').showModal();
   };
   // ---------- БУСАД ФАЙЛД НЭЭЛТТЭЙ ФУНЦУУД (draw.js, indui.js, watch.js) ----------
-  window.Laa = { S, chart, $, esc, store, num, price, pct, pct2, cls, date, css, clone, ask, notice, on, emit, pick, route, INDEX, TFS, canon, isIntraday, LIVE, meta, symName, COLORS, load, openPanel, tab, digits, short, cfg, rpStop, rpInfo };
+  window.Laa = { S, chart, $, esc, store, num, price, pct, pct2, cls, date, css, clone, ask, notice, on, emit, pick, route, INDEX, TFS, canon, isIntraday, LIVE, meta, symName, COLORS, load, openPanel, tab, digits, short, cfg, rpStop, rpInfo, paint, fetchBars, learn, real, now, matchTf };
   window.__laa = { S, chart };                               // алдаа хайхад хэрэгтэй
 })();
