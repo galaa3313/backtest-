@@ -16,7 +16,7 @@
   const num = (v, d) => v == null || isNaN(v) ? '–' : v === Infinity ? '∞' : v.toLocaleString('en-US', { minimumFractionDigits: d ?? 0, maximumFractionDigits: d ?? 2 });
   const price = v => num(v, digits(v));
   // MT5 хэрэгсэлд брокерын орон (EURUSD = 5), API-ийн валютад 5 эсвэл 3 орон (иен), бусдад үнийн хэмжээгээр
-  const digits = v => S.m === 'mt5' && meta()?.d != null ? meta().d : S.m === 'live' && S.sym.includes('/') ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
+  const digits = v => S.m === 'mt5' && meta()?.d != null ? meta().d : (S.m === 'live' && S.sym.includes('/')) || (S.m === 'world' && meta()?.k === 'fx') ? (v >= 500 ? 2 : v >= 20 ? 3 : 5) : v >= 1000 ? 0 : v >= 10 ? 2 : v >= 1 ? 3 : 5;
   // Хувийг тэмдэгтэй нь бичнэ: +12.3%
   const pct = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, Math.abs(v) >= 1000 ? 0 : 1) + '%';
   const pct2 = v => isNaN(v) || v == null ? '–' : (v > 0 ? '+' : '') + num(v, 2) + '%';   // ханшийн өөрчлөлтийг 2 орноор
