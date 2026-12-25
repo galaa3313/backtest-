@@ -874,6 +874,8 @@ const hits = LIVE.map(([k, L]) => [k, L.filter(x => hit(...x))]).filter(x => x[1
     try { const f = goodFavs(JSON.parse(link.get('f') || '[]')); if (f?.length) { S.favs = f; store.set('favs', f); } } catch { /* жагсаалт эвдэрсэн бол алгасна */ }
     history.replaceState(null, '', location.pathname + location.search);
   }
+  // Сайт нээлттэй табд хувийн холбоос буулгахад хөтөч өөрөө шинэчилдэггүй тул бид шинэчилнэ
+  addEventListener('hashchange', () => { if (/[#&]k=/.test(location.hash)) location.reload(); });
   async function start() {
     // Түлхүүртэй төхөөрөмж дээр MT5-ын түүхийн жагсаалтыг нээнэ
     const vk = !window.claude && store.get('vk', '');
