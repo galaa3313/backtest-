@@ -1,0 +1,29 @@
+/* МЭДЭЭЛЛИЙН САМБАР: графикийн зүүн талд */
+#info{position:relative;display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line);background:var(--pane);container-type:inline-size}
+body[data-info=on] main{grid-template-columns:46px min(var(--iw,372px),50vw) minmax(0,1fr) auto 46px}
+#info>header{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-bottom:1px solid var(--line);flex:none}#infoT{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#infoT span{color:var(--mute)}
+#infoBody{overflow:auto;flex:1;padding-bottom:20px;overscroll-behavior:contain}
+#infoGrip{position:absolute;z-index:3;right:-4px;top:0;bottom:0;width:8px;cursor:col-resize;touch-action:none}#infoGrip:hover,#infoGrip:focus-visible{background:var(--blue);opacity:.45}
+.fbig{margin:12px 14px 0}.fbig b{font-size:26px;font-weight:650;letter-spacing:-.01em}.fnow{margin:8px 14px 0;font-size:13px}
+#infoBody section{padding:16px 14px 0}#infoBody h3{font-size:14px;margin-bottom:4px}#infoBody section p{margin:6px 0}
+/* Үзүүлэлт: самбар өргөсөхөд багана нэмэгдэнэ */
+.fg{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));column-gap:18px;margin:0}
+.fg div,.fall div{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:13px;min-width:0}
+.fg dt,.fg dd,.fall dt,.fall dd{border:0;padding:0}.fg dd{white-space:nowrap}
+.fg dt,.fall dt{color:var(--mute);min-width:0}.fg dd,.fall dd{margin:0;font-weight:600;text-align:right}.fg dd small{font-weight:400}.fg [title]{cursor:help}
+/* Багана графикууд */
+.fcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px 22px;margin-top:6px}#infoBody>.fcs{padding:14px 14px 0;margin:0}
+figure{margin:0;min-width:0}figcaption{font-size:13px;color:var(--mute)}
+.fb{position:relative;display:flex;gap:4px;height:84px;margin-top:22px}.fb>div{position:relative;flex:1;min-width:0}
+.fb i{position:absolute;left:0;right:0;background:var(--blue);border-radius:2px 2px 0 0}.fb i.neg{background:var(--dn);border-radius:0 0 2px 2px}.fv{position:absolute;left:-6px;right:-6px;text-align:center;font-size:11px;white-space:nowrap}
+.fx{display:flex;gap:4px;border-top:1px solid var(--line);font-size:11px;color:var(--mute)}.fx span{flex:1;text-align:center;min-width:0}
+.fall{margin:12px 14px 0;font-size:13px}.fall summary{cursor:pointer;color:var(--blue);padding:4px 0}.fall dl{margin:0}
+/* Мэдээ */
+.fn{list-style:none;margin:0;padding:0}.fn li{padding:8px 0;border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}.fn time{display:block;color:var(--mute);font-size:12px}.fn a{color:var(--ink);text-decoration:none}.fn a:hover{color:var(--blue);text-decoration:underline}.fn+.ghost{margin-top:8px}
+.ftags{display:flex;flex-wrap:wrap;gap:6px;margin:16px 14px 0}.ftags span{background:var(--field);border-radius:4px;padding:2px 8px;font-size:12.5px}
+.frec{display:flex;height:8px;gap:2px;margin-top:6px}.frec .b{background:var(--up)}.frec .h{background:var(--mute)}.frec .s{background:var(--dn)}
+.fadd a,.fadd summary{color:var(--blue)}.fadd ol{margin:0 0 8px;padding-left:20px;font-size:13.5px}.fadd li{margin:4px 0}.fadd textarea{width:100%;font:inherit;font-size:13px;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical}.fadd label{display:block;margin:8px 0;font-size:13px}.fadd input{width:100%;margin-top:4px}
+/* УТАС: бүтэн дэлгэцээр нээгдэнэ */
+@media (max-width:900px){#info{position:fixed;inset:0;z-index:50;border:0;padding-bottom:env(safe-area-inset-bottom)}body[data-info=on] main{grid-template-columns:minmax(0,1fr)}#infoGrip{display:none}#infoX{min-width:44px;min-height:44px}#infoBtn{font-size:0;gap:0!important;padding:0 10px}.fadd textarea{font-size:16px}#infoBody button{min-height:40px}}
+/* Самбар нээхэд график нарийсах тул нэрийн мөр хажуу самбар руу халихгүй */
+#chartWrap{overflow:hidden}

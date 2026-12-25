@@ -8,7 +8,7 @@
   const { S, $, esc, store, on, emit, ask, notice } = Laa, btn = $('accBtn'), dlg = $('accDlg');
   if (window.claude) { btn.hidden = true; return; }           // Claude доторх хувилбарт гадаад холболт хаалттай
   // Серверт хадгалах зүйлс. Twelve Data түлхүүр, хувийн түүхийн түлхүүр, өнгө, цонхны хэмжээ орохгүй
-  const MINE = /^(favs|lists|notes|inds3|indFavs|mine|strat|open|(acc|cfg)\..+|draw\.(mse|world|mt5|live|crypto|csv)\..+)$/;
+  const MINE = /^(favs|lists|notes|inds3|indFavs|mine|strat|open|(acc|cfg)\..+|fund\.[A-Z0-9]+|draw\.(mse|world|mt5|live|crypto|csv)\..+)$/;
   const META = 'laa.sync', raw = { get: () => { try { return JSON.parse(localStorage.getItem(META)) || {}; } catch { return {}; } }, set: m => { try { localStorage.setItem(META, JSON.stringify(m)); } catch { /* хадгалах боломжгүй */ } } };
   let sb = null, me = null, busy = null, timer = 0, state = '', touched = false, mode = 'in', users = null;
 
